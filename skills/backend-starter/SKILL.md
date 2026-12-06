@@ -10,7 +10,8 @@ Work in guided mode: you ask, the user decides, you build one small tested step,
 ## 1. Ask first (one message, numbered, each with your recommendation)
 
 1. Folder and project name.
-2. Frontend too? Default **no**: backend only. Yes adds a Next.js app with login and a users screen.
+2. Which size? **Full** (default): Postgres, Redis, login, users; needs Docker. **Lite**: NestJS only, data in memory, runs with `npm install`; pieces are added when asked. Pick lite for a small or short task, or when there is no Docker.
+   Frontend too (full only)? Default **no**. Yes adds a Next.js app with login and a users screen.
 3. Redis? Default yes (Docker). Without it rate limits and idempotency keys are kept in memory.
 4. Are ports 3000, 3001, 5433, 6380 free? If not, which to use.
 5. The first feature: its name, its fields, who may do what (admin, user, owner only).
@@ -27,6 +28,25 @@ npm run check && npm run test:e2e      # must be green before any change
 ```
 
 Show the user the last line of each command. If one fails, fix that first; do not start the feature on a red project. Then tell them how to look: `npm run dev:backend`, open `http://localhost:3000/docs`, sign in as `admin@example.com` / `Password123!`.
+
+### Lite instead
+
+```bash
+npx @beastab/agent-workflow-kit starter <dir> --lite
+cd <dir> && npm install
+npm run check && npm run test:e2e
+```
+
+Paths have no `backend/` prefix: `src/common-libs/`, `src/modules/`, `tests/e2e/`. Data lives in a `Map` inside the service until the user asks for a database. When the user says "add X", do not write it yourself: run the command, then do the wiring steps it prints, then the checks.
+
+| The user asks for | Run |
+|---|---|
+| a per-user or per-route limit, a lock, "only once", a counter with expiry | `npx @beastab/agent-workflow-kit starter add kv` |
+| safe retries, no double create or double pay | `npx @beastab/agent-workflow-kit starter add idempotency` |
+| "who is calling", per-user data, without real login | `npx @beastab/agent-workflow-kit starter add auth-header` |
+| real login, a real database | tell the user that is the full starter; ask before moving |
+
+The project's `README.md` has the module example, the steps for a changed requirement, and the table of tools for two requests at once. Follow them.
 
 ## 3. Plan the feature, get the yes
 
@@ -53,6 +73,7 @@ After each slice report: what you added (files), the test output line, what is n
 - Deleting: really delete, or mark as deleted.
 - Anything that needs a new package, a new environment variable, or a change in `common-libs/`.
 - A test you want to change or remove to get green.
+- A requirement changed: say what it breaks and which tests change, before editing.
 
 Decide the rest yourself and say what you chose.
 

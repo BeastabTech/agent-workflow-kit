@@ -20,7 +20,7 @@ const COMMANDS = {
   init: ['init-project.js', 'Set the workflow up in a project (writes AGENTS.md, rules, .agents/, .gitignore lines)'],
   'export-skills': ['export-skills.js', 'Copy the skills to the folders other agent tools read'],
   remove: ['remove-project.js', 'Remove what init wrote; shows the list first, deletes only with --yes'],
-  starter: ['starter-project.js', 'New project from the starter: `starter <dir> [--with-frontend]` (NestJS API with login, optional Next.js app)'],
+  starter: ['starter-project.js', 'New project: `starter <dir> [--with-frontend]` (NestJS API with login and database), `starter <dir> --lite` (NestJS only), `starter add <piece>`'],
 };
 
 function help() {

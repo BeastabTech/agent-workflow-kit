@@ -6,7 +6,7 @@ const os = require('os');
 const path = require('path');
 const { spawnSync } = require('child_process');
 const { ROOT } = require('./helpers');
-const { starter, safeName, STARTER } = require('../scripts/starter-project');
+const { starter, safeName, STARTER, LITE, LITE_SHARED, PIECES } = require('../scripts/starter-project');
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'awk-starter-'));
 const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(dir, e.name)) : [path.join(dir, e.name)]));
@@ -97,7 +97,77 @@ test('starter template: clean, complete and self-consistent', () => {
 
 test('starter and its skill say nothing about how or why someone might be assessed', () => {
   const banned = /interview|live[- ]coding|whiteboard/i;
-  for (const f of [...walk(STARTER), path.join(ROOT, 'skills', 'backend-starter', 'SKILL.md'), path.join(ROOT, 'scripts', 'starter-project.js')]) {
+  for (const f of [...walk(STARTER), ...walk(LITE), path.join(ROOT, 'skills', 'backend-starter', 'SKILL.md'), path.join(ROOT, 'scripts', 'starter-project.js')]) {
     assert.doesNotMatch(fs.readFileSync(f, 'utf8'), banned, f);
   }
+});
+
+// ---- lite starter and its pieces
+const run = (cwd, ...a) => spawnSync(process.execPath, a, { cwd, encoding: 'utf8' });
+const specCheck = (dir) => run(dir, path.join(dir, 'scripts', 'check-specs.js'));
+
+test('lite: NestJS only, nothing that needs infrastructure, name filled in, every logic file has a spec', () => {
+  const dir = path.join(tmp(), 'Small One');
+  const r = starter({ target: dir, lite: true, 'no-kit': true });
+  assert.equal(r.name, 'small-one');
+  const files = rel(dir, walk(dir));
+  assert.ok(files.includes('src/main.ts') && files.includes('src/app.module.ts') && files.includes('.gitignore') && files.includes('README.md'));
+  assert.ok(!files.some((f) => /^(backend|frontend|pieces)\/|docker-compose|Dockerfile|prisma|\/redis\/|\/jwt\//.test(f)), 'lite must not carry Docker, database, Redis or login files');
+  const pkg = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8'));
+  assert.equal(pkg.name, 'small-one');
+  for (const dep of ['@prisma/client', 'ioredis', '@nestjs/jwt', 'passport', 'bcryptjs']) assert.equal(pkg.dependencies[dep], undefined, `${dep} does not belong in lite`);
+  for (const f of walk(dir)) assert.doesNotMatch(fs.readFileSync(f, 'utf8'), /__APP_NAME__/, f);
+  const text = files.filter((f) => f.endsWith('.ts')).map((f) => fs.readFileSync(path.join(dir, f), 'utf8')).join('\n');
+  assert.doesNotMatch(text, /@prisma\/client|ioredis|passport/, 'no import of a package lite does not install');
+  const check = specCheck(dir);
+  assert.equal(check.status, 0, check.stdout + check.stderr);
+});
+
+test('lite: shared files are byte-for-byte the full starter\'s, so the two cannot drift', () => {
+  const dir = path.join(tmp(), 'same');
+  starter({ target: dir, lite: true, 'no-kit': true });
+  for (const f of LITE_SHARED) {
+    assert.ok(fs.existsSync(path.join(STARTER, 'backend', f)), `${f} is listed as shared but is not in the full starter`);
+    assert.equal(fs.readFileSync(path.join(dir, f), 'utf8'), fs.readFileSync(path.join(STARTER, 'backend', f), 'utf8'), f);
+  }
+});
+
+test('lite: sets the kit up with its own commands, and the CLI prints lite next steps', () => {
+  const dir = path.join(tmp(), 'with-kit');
+  const r = run(tmp(), path.join(ROOT, 'bin', 'agent-workflow-kit.js'), 'starter', dir, '--lite');
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /lite \(NestJS only\)[\s\S]*npm install[\s\S]*starter add kv/);
+  assert.doesNotMatch(r.stdout, /npm run setup|Docker/);
+  const cfg = JSON.parse(fs.readFileSync(path.join(dir, '.agents', 'config.json'), 'utf8'));
+  assert.equal(cfg.commands.install, 'npm install');
+});
+
+test('add: copies a piece with what it needs, adds its dependency, prints the wiring, never overwrites', () => {
+  const dir = path.join(tmp(), 'grow');
+  starter({ target: dir, lite: true, 'no-kit': true });
+  const r = starter({ add: 'idempotency', target: dir });
+  assert.ok(r.added.includes('src/common-libs/redis/kv.service.ts') && r.added.includes('src/common-libs/idempotency/idempotency.interceptor.ts'), 'idempotency brings kv');
+  assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8')).dependencies.ioredis, PIECES.kv.dependencies.ioredis);
+  assert.match(r.steps.join('\n'), /npm install[\s\S]*RedisModule[\s\S]*@Idempotent\(\)[\s\S]*npm run check/);
+  assert.equal(fs.readFileSync(path.join(dir, 'src/common-libs/redis/kv.service.ts'), 'utf8'), fs.readFileSync(path.join(STARTER, 'backend/src/common-libs/redis/kv.service.ts'), 'utf8'));
+
+  fs.writeFileSync(path.join(dir, 'src/common-libs/redis/kv.service.ts'), '// mine\n');
+  const again = starter({ add: 'kv', target: dir });
+  assert.deepEqual(again.added, []);
+  assert.equal(fs.readFileSync(path.join(dir, 'src/common-libs/redis/kv.service.ts'), 'utf8'), '// mine\n');
+  assert.doesNotMatch(again.steps.join('\n'), /npm install/, 'the dependency is already there');
+
+  starter({ add: 'auth-header', target: dir });
+  assert.ok(fs.existsSync(path.join(dir, 'src/common-libs/auth/header-auth.guard.ts')));
+  fs.writeFileSync(path.join(dir, 'src/common-libs/redis/kv.service.ts'), fs.readFileSync(path.join(STARTER, 'backend/src/common-libs/redis/kv.service.ts')));
+  assert.equal(specCheck(dir).status, 0, 'every added file with logic came with its spec');
+});
+
+test('add: says what exists for an unknown piece, and refuses a folder that is not a lite project', () => {
+  assert.throws(() => starter({ add: 'nope', target: tmp() }), /kv[\s\S]*idempotency[\s\S]*auth-header/);
+  assert.throws(() => starter({ add: 'kv', target: tmp() }), /not a lite starter project/);
+  const full = path.join(tmp(), 'full');
+  starter({ target: full, 'no-kit': true });
+  assert.throws(() => starter({ add: 'kv', target: full }), /already has every piece/);
+  for (const p of Object.values(PIECES)) for (const f of p.files) assert.ok(fs.existsSync(path.join(p.from, f)), `${f} is listed in a piece but missing`);
 });

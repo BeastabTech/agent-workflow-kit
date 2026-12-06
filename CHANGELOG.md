@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.0
+
+- Lite starter: `starter <dir> --lite` creates a NestJS-only project with the same layout and code as the full starter and nothing that needs infrastructure (no Docker, database, Redis or login). Its shared files are read from the full starter, so the two cannot drift. `starter add kv | idempotency | auth-header` copies a building block into a lite project and prints the wiring; `auth-header` takes the caller from the `x-user-id` header as a stand-in for real login. The full starter is unchanged.
+- The `backend-starter` skill offers both sizes and, in a lite project, adds pieces with the command instead of writing them.
+
 ## 0.6.0
 
 - Starter: `npx @beastab/agent-workflow-kit starter <dir> [--with-frontend]` creates a runnable project and sets the kit up in it. Backend: NestJS 10, Prisma 5, PostgreSQL 16, optional Redis 7; `common-libs/` (bootstrap, constants with `ConfigModule`, jwt with `@Auth()` / `@Public()` / `@User()`, user-roles, prisma, api-response, redis `KvService` with in-memory fallback, `@RateLimit`, `@Idempotent()`, circuit breaker, cursor pagination) and `modules/` (authentication with access and refresh tokens, users with ADMIN and USER, health). One response shape, one error filter, environment check at boot. The first admin is created by a migration; a development-only master password signs in to any account and the app refuses to start with it in production. Tests in each module's `tests/` folder, a check that every logic file has a spec, end-to-end tests on real Postgres and Redis.

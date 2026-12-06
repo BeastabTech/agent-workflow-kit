@@ -68,6 +68,8 @@ npm run dev:backend    # http://localhost:3000/docs
 
 Creates a NestJS + Prisma + PostgreSQL API with login and users (and, with `--with-frontend`, a Next.js app), with the kit set up in it. Options: `--name <name>` (default: the folder name), `--no-kit`, `--dry-run`, `--force` (add beside existing files; nothing is overwritten). The starter installs and starts nothing by itself.
 
+`--lite` creates the small one instead: NestJS and TypeScript only, data in memory, no Docker (`npm install`, then `npm run start:dev`). Inside a lite project, `npx @beastab/agent-workflow-kit starter add <piece>` adds `kv` (key-value store and rate limit), `idempotency` or `auth-header` (caller from the `x-user-id` header), and prints the lines to add to `app.module.ts`.
+
 ## Both at once
 
 Install the plugin for Claude Code users, and commit the files from `init` so everyone else on the team gets the same rules.

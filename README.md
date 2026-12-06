@@ -189,9 +189,14 @@ One command gives a running API: NestJS 10, Prisma 5, PostgreSQL 16, Redis 7 (op
 npx @beastab/agent-workflow-kit starter my-app            # backend only
 npx @beastab/agent-workflow-kit starter my-app --with-frontend
 cd my-app && npm run setup && npm run dev:backend
+
+npx @beastab/agent-workflow-kit starter my-app --lite     # NestJS only: no Docker, no database, no login
+npx @beastab/agent-workflow-kit starter add kv            # in a lite project: add a piece when you need it
 ```
 
 `npm run setup` starts Postgres and Redis in Docker, installs, migrates and seeds. Sign in as `admin@example.com` / `Password123!`. The project comes with the kit already set up, and the `backend-starter` skill adds features to it in guided steps: it asks what you need, agrees a plan, then builds one tested slice at a time. Layout and rules: the project's own `README.md`.
+
+`--lite` has the same layout and the same code with the parts that need infrastructure left out; it runs with `npm install`. `starter add kv | idempotency | auth-header` copies a building block from the full starter into it and prints the wiring.
 
 ## Checks before rules
 
