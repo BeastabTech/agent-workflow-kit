@@ -55,7 +55,7 @@ jobs:
           curl -fsS http://localhost:3000/v1/health
           curl -fsS -o /dev/null http://localhost:3001/login
           curl -fsS -X POST http://localhost:3000/v1/auth/login -H 'content-type: application/json' -d '{"email":"admin@example.com","password":"Password123!"}' | grep -q accessToken
-      - name: Lite starter (no Docker): create, install, check, end-to-end tests
+      - name: Lite starter without Docker (create, install, check, end-to-end tests)
         run: |
           node bin/agent-workflow-kit.js starter "$RUNNER_TEMP/lite" --lite --no-kit
           cd "$RUNNER_TEMP/lite"

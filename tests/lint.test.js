@@ -133,3 +133,13 @@ test('package.json and plugin.json share one version', () => {
   const plugin = JSON.parse(fs.readFileSync(path.join(ROOT, '.claude-plugin', 'plugin.json'), 'utf8'));
   assert.equal(pkg.version, plugin.version);
 });
+
+test('workflow files: no unquoted "name" with a colon-space inside, which GitHub rejects as invalid YAML', () => {
+  const dir = path.join(ROOT, '.github', 'workflows');
+  for (const f of fs.readdirSync(dir)) {
+    for (const [i, line] of fs.readFileSync(path.join(dir, f), 'utf8').split('\n').entries()) {
+      const m = /^\s*-?\s*name:\s*(.*)$/.exec(line);
+      if (m && !/^["']/.test(m[1])) assert.doesNotMatch(m[1], /: /, `${f}:${i + 1} quote this name or remove the colon`);
+    }
+  }
+});
