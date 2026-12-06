@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.6.0
+
+- Starter: `npx @beastab/agent-workflow-kit starter <dir> [--with-frontend]` creates a runnable project and sets the kit up in it. Backend: NestJS 10, Prisma 5, PostgreSQL 16, optional Redis 7; `common-libs/` (bootstrap, constants with `ConfigModule`, jwt with `@Auth()` / `@Public()` / `@User()`, user-roles, prisma, api-response, redis `KvService` with in-memory fallback, `@RateLimit`, `@Idempotent()`, circuit breaker, cursor pagination) and `modules/` (authentication with access and refresh tokens, users with ADMIN and USER, health). One response shape, one error filter, environment check at boot. The first admin is created by a migration; a development-only master password signs in to any account and the app refuses to start with it in production. Tests in each module's `tests/` folder, a check that every logic file has a spec, end-to-end tests on real Postgres and Redis.
+- Optional frontend: Next.js 14 with login, a home page and an admin users screen. Its types are generated from the backend's API description, and `npm run check` fails when the two drift. Expired access tokens are refreshed once and the request repeated. `npm run docker:full` runs API and web app in Docker.
+- New skill `backend-starter`: asks what is needed, agrees a plan, then builds one tested slice at a time and stops at major decisions.
+- CI runs the starter for real on Linux: create, setup with Docker, check, end-to-end tests, frontend build.
+- Lint: the "no home paths" test no longer mistakes a project folder such as `modules/users/` for a home directory.
+
 ## 0.5.2
 
 - Checks before rules. The `lessons` skill starts with a decision order: a check that fails (test, type, lint, hook), then a design where the mistake cannot be made, then deleting the bad example, and only then a written lesson or a rule. `self-review` asks for evidence a reviewer can check (screenshot or recording for anything a user sees, states exercised for a flow, before and after numbers for performance) and the Done report has a line for it. `safe-change` and `closeout` remove the pattern a change replaced, so the next agent does not copy it. `manager` checks the type check, lint and tests are reliable before adding agents.

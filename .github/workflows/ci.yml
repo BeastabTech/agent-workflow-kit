@@ -23,3 +23,35 @@ jobs:
       - name: JSON files parse
         shell: bash
         run: for f in .claude-plugin/*.json hooks/hooks.json templates/answers.example.json; do node -e "JSON.parse(require('fs').readFileSync('$f','utf8'))" || exit 1; done
+
+  # The starter is a whole project with its own tests, which need Postgres and Redis. Create one the
+  # way a user would, then run everything it has. Linux only: that is where runners have Docker.
+  starter:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Create a project from the starter, with frontend
+        run: node bin/agent-workflow-kit.js starter "$RUNNER_TEMP/app" --with-frontend --no-kit
+      - name: Setup (Docker services, install, migrate, seed)
+        run: npm run setup
+        working-directory: ${{ runner.temp }}/app
+      - name: Check (types, specs, unit tests, frontend types in sync)
+        run: npm run check
+        working-directory: ${{ runner.temp }}/app
+      - name: End-to-end tests
+        run: npm run test:e2e
+        working-directory: ${{ runner.temp }}/app
+      - name: Frontend production build
+        run: npm --prefix frontend run build
+        working-directory: ${{ runner.temp }}/app
+      - name: Everything in Docker (API and web images build, start and answer)
+        working-directory: ${{ runner.temp }}/app
+        run: |
+          docker compose --profile full up -d --build --wait
+          curl -fsS http://localhost:3000/v1/health
+          curl -fsS -o /dev/null http://localhost:3001/login
+          curl -fsS -X POST http://localhost:3000/v1/auth/login -H 'content-type: application/json' -d '{"email":"admin@example.com","password":"Password123!"}' | grep -q accessToken

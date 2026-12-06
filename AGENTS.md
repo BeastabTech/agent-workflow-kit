@@ -17,6 +17,7 @@ One repository shipped three ways: a Claude Code plugin (`.claude-plugin/`, `ski
 | `scripts/init-project.js`, `remove-project.js`, `export-*.js` | Set a project up, undo it, copy skills and agents | changing install or removal |
 | `scripts/agent-*.js`, `git-guard.js` | Tools `init` copies into a project's `.agents/tools/` | changing a project tool |
 | `templates/` | Files `init` writes into a project (`{{VARS}}` filled by `init-project.js`) | changing what projects get |
+| `starters/app/` | A whole runnable project (NestJS API, optional Next.js app) copied by `scripts/starter-project.js`. It has its own dependencies and tests; nothing in the kit imports it | changing the starter |
 | `docs/` | User docs, one topic per file | always, for the topic you touch |
 | `tests/*.test.js` | `node:test`, run by `tests/run.js` | always |
 
@@ -47,6 +48,7 @@ npm publish --dry-run                 # what the npm package would contain
 - Hook state is written to `.agents/.budget/` in whatever repository the plugin runs in, this one included. The folder ignores itself; do not add it to git.
 - `git merge-tree --write-tree` needs git 2.38 or newer; tests that use it tolerate older versions.
 - `npx @beastab/agent-workflow-kit ...` fails with "command not found" when run inside this folder, because npx finds a package of the same name here. Try it from another folder.
+- The starter is developed in a copy, never inside this repository: `node bin/agent-workflow-kit.js starter <tmp>/app --with-frontend --no-kit`, then `npm run setup && npm run check && npm run test:e2e` there, and copy changed files back. Never run `npm install` inside `starters/`: `node_modules`, `.env` and lock files must not land in it (a test checks). After a change to a backend route or DTO, regenerate `backend/openapi.json` and `frontend/lib/types/api.generated.ts` in the copy and bring both back.
 - Windows: paths use `path.join`, tests must not assume `/`, and a checkout may have CRLF line endings (hashes in `manifest.js` normalise them).
 
 ## Release

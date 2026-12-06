@@ -57,6 +57,17 @@ git config core.hooksPath .githooks
 
 Check it worked: `AGENTS.md` exists, and your agent mentions it when you ask "what are the rules in this repo?".
 
+## A new project from the starter
+
+```bash
+npx @beastab/agent-workflow-kit starter my-app [--with-frontend]
+cd my-app
+npm run setup          # needs Docker running
+npm run dev:backend    # http://localhost:3000/docs
+```
+
+Creates a NestJS + Prisma + PostgreSQL API with login and users (and, with `--with-frontend`, a Next.js app), with the kit set up in it. Options: `--name <name>` (default: the folder name), `--no-kit`, `--dry-run`, `--force` (add beside existing files; nothing is overwritten). The starter installs and starts nothing by itself.
+
 ## Both at once
 
 Install the plugin for Claude Code users, and commit the files from `init` so everyone else on the team gets the same rules.

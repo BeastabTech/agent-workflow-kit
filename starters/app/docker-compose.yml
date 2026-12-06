@@ -1,0 +1,74 @@
+# Local services. `docker compose up -d` starts Postgres and Redis; the API runs on your machine
+# with `npm run dev:backend`. To run everything in Docker (API, and the web app if the project has one):
+# `docker compose --profile full up --build`, or `npm run docker:full`.
+# Ports are unusual on purpose (5433, 6380) so they do not clash with a Postgres or Redis you already run.
+name: __APP_NAME__
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD: app
+      POSTGRES_DB: app
+    ports: ['5433:5432']
+    volumes: ['db-data:/var/lib/postgresql/data']
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U app -d app']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  redis:
+    image: redis:7-alpine
+    command: ['redis-server', '--appendonly', 'yes']
+    ports: ['6380:6379']
+    volumes: ['redis-data:/data']
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  api:
+    profiles: ['full']
+    build: ./backend
+    environment:
+      APP_PORT: 3000
+      DATABASE_URL: postgresql://app:app@db:5432/app?schema=public
+      REDIS_URL: redis://redis:6379
+      JWT_ACCESS_TOKEN_SECRET: local-docker-access-secret-change-me
+      JWT_REFRESH_TOKEN_SECRET: local-docker-refresh-secret-change-me
+      CORS_WHITELIST: http://localhost:3001
+    ports: ['3000:3000']
+    healthcheck:
+      # Healthy only when the API answers and can reach the database.
+      test: ['CMD', 'wget', '-qO-', 'http://localhost:3000/v1/health']
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    depends_on:
+      db: { condition: service_healthy }
+      redis: { condition: service_healthy }
+
+  # >>> frontend
+  web:
+    profiles: ['full']
+    build:
+      context: ./frontend
+      args:
+        # The address of the API as the browser sees it (the browser runs on your machine, not in Docker).
+        NEXT_PUBLIC_API_URL: http://localhost:3000/v1
+    ports: ['3001:3001']
+    healthcheck:
+      test: ['CMD', 'wget', '-qO-', 'http://localhost:3001/login']
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    depends_on:
+      api: { condition: service_healthy }
+  # <<< frontend
+
+volumes:
+  db-data:
+  redis-data:

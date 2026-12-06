@@ -104,7 +104,9 @@ test('nothing personal: no emails, home paths or private hostnames in tracked te
   const { execFileSync } = require('child_process');
   const files = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard'], { cwd: ROOT, encoding: 'utf8' }).split('\n').filter((f) => f && /\.(md|js|mjs|json|toml|mdc|yml|html|gitignore)$/.test(f) && fs.existsSync(path.join(ROOT, f)));
   const email = /[\w.+-]+@(?!example\.(com|org)|users\.noreply\.github\.com)[\w-]+\.[a-z]{2,}/i;
-  const home = /(\/Users\/[a-z]|\/home\/[a-z]|C:\\Users\\)/i;
+  // A home path starts a path (after a space, quote or similar) and has this exact casing, so a
+  // project folder such as `app/dashboard/users/page.tsx` or `src/modules/users/` is not one.
+  const home = /(^|[\s"'`(=:])(\/Users\/[A-Za-z]|\/home\/[a-z])|[A-Za-z]:\\Users\\/m;
   for (const f of files) {
     const text = fs.readFileSync(path.join(ROOT, f), 'utf8');
     assert.doesNotMatch(text, home, `${f}: home directory path`);

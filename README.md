@@ -135,7 +135,7 @@ More: [docs/FLOW.md](docs/FLOW.md).
 
 | Area | Skills |
 |---|---|
-| Setup and memory | `init`, `docs-sync`, `context-budget`, `lessons`, `caveman` |
+| Setup and memory | `init`, `backend-starter`, `docs-sync`, `context-budget`, `lessons`, `caveman` |
 | Several agents | `manager`, `state-keeper`, `agent-comms`, `handoff`, `peer-review`, `team-message`, `team-status` |
 | Everyday engineering | `discover`, `plan`, `tdd`, `debug`, `bug-intake`, `safe-change`, `self-review`, `closeout`, `git-workflow` |
 | Low-context delegation and loops | `delegate`, `loop` |
@@ -180,6 +180,18 @@ The hooks keep small per-session state in `.agents/.budget/`, `.gate/`, `.loops/
 Off switches: `AWK_HOOKS=off`, `AWK_DISABLE=<check>,<check>`, plugin options, or `.agents/config.json`. Details: [docs/HOOKS.md](docs/HOOKS.md).
 
 ---
+
+## Start a new project from the starter
+
+One command gives a running API: NestJS 10, Prisma 5, PostgreSQL 16, Redis 7 (optional), JWT login with access and refresh tokens, users with two roles, rate limit, idempotency keys, one response shape, tests. Add `--with-frontend` for a Next.js app that signs in against it, with types generated from the API so the two cannot drift.
+
+```bash
+npx @beastab/agent-workflow-kit starter my-app            # backend only
+npx @beastab/agent-workflow-kit starter my-app --with-frontend
+cd my-app && npm run setup && npm run dev:backend
+```
+
+`npm run setup` starts Postgres and Redis in Docker, installs, migrates and seeds. Sign in as `admin@example.com` / `Password123!`. The project comes with the kit already set up, and the `backend-starter` skill adds features to it in guided steps: it asks what you need, agrees a plan, then builds one tested slice at a time. Layout and rules: the project's own `README.md`.
 
 ## Checks before rules
 

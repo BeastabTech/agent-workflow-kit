@@ -1,0 +1,13 @@
+{
+  "name": "__APP_NAME__",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "setup": "node scripts/setup.js",
+    "dev:backend": "npm --prefix backend run start:dev",
+    "dev:frontend": "npm --prefix frontend run dev",
+    "check": "node scripts/check.js",
+    "test:e2e": "npm --prefix backend run test:e2e",
+    "docker:full": "docker compose --profile full up --build"
+  }
+}

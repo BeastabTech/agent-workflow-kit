@@ -1,0 +1,30 @@
+// Database schema. After a change: npm run db:migrate:dev <name>
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  ADMIN
+  USER
+}
+
+model User {
+  id           String   @id @default(uuid()) @db.Uuid
+  email        String   @unique
+  passwordHash String
+  name         String
+  role         UserRole @default(USER)
+  // SHA-256 of the user's current refresh token; null = signed out. Only the newest token is valid,
+  // so an old or stolen one stops working after the next refresh or logout.
+  refreshTokenHash String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  // The users list is read newest first, page by page: this index serves that order.
+  @@index([createdAt(sort: Desc), id(sort: Desc)])
+}

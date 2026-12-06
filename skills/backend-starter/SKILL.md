@@ -1,0 +1,75 @@
+---
+name: backend-starter
+description: Start a new backend project from the kit's starter (NestJS, Prisma, PostgreSQL, JWT login, users with roles, optional Next.js frontend) and add features to it in guided, test-first steps - ask what is needed, agree a plan, build one slice at a time, stop at major decisions. Use when the user wants a new API or app quickly, asks for the starter or a boilerplate, or adds a module to a project made from it.
+---
+
+# Backend starter
+
+Work in guided mode: you ask, the user decides, you build one small tested step, you show the result. Never build the whole thing in one go.
+
+## 1. Ask first (one message, numbered, each with your recommendation)
+
+1. Folder and project name.
+2. Frontend too? Default **no**: backend only. Yes adds a Next.js app with login and a users screen.
+3. Redis? Default yes (Docker). Without it rate limits and idempotency keys are kept in memory.
+4. Are ports 3000, 3001, 5433, 6380 free? If not, which to use.
+5. The first feature: its name, its fields, who may do what (admin, user, owner only).
+
+Wait for the answers. Do not create anything before.
+
+## 2. Create and prove it runs
+
+```bash
+npx @beastab/agent-workflow-kit starter <dir> [--with-frontend]
+cd <dir>
+npm run setup                          # needs Docker running
+npm run check && npm run test:e2e      # must be green before any change
+```
+
+Show the user the last line of each command. If one fails, fix that first; do not start the feature on a red project. Then tell them how to look: `npm run dev:backend`, open `http://localhost:3000/docs`, sign in as `admin@example.com` / `Password123!`.
+
+## 3. Plan the feature, get the yes
+
+Write the plan in `.agents/PLAN.md` (one screen): table and fields, routes with who may call each, the tests you will write, what is out of scope. Ask "Go with this plan?". Set `Status: approved` only after the user's yes.
+
+## 4. Build one slice at a time, test first
+
+For each slice, in this order, and stop after each for the user to look:
+
+| Slice | Do | Done when |
+|---|---|---|
+| Table | edit `backend/src/common-libs/prisma/schema.prisma`; `npm --prefix backend run db:migrate:dev add-<name>` | migration file exists, `npm run check` green |
+| Rules | write `modules/<name>/tests/<name>.service.spec.ts` first, run it red, then `<name>.service.ts` | spec green; it fails if you break the rule |
+| Routes | `dto/<name>.dto.ts`, `<name>.controller.ts`, `<name>.module.ts`, register in `app.module.ts` | `npm run check` green (it fails when a logic file has no spec) |
+| Proof | add to `backend/tests/e2e/app.e2e-spec.ts`: happy path, 400, 401, 403, 404 | `npm run test:e2e` green |
+| Frontend, if the project has one | `npm --prefix frontend run api:types`; one function in `lib/api-client.ts`; test in `frontend/tests/`; page under `app/dashboard/<name>/`; line in `components/layout/sidebar.tsx` | `npm run check` green; you opened the page and used it |
+
+After each slice report: what you added (files), the test output line, what is next.
+
+## 5. Stop and ask at these points (with your recommendation)
+
+- A field or rule the plan did not cover.
+- Who may see or change someone else's rows.
+- Deleting: really delete, or mark as deleted.
+- Anything that needs a new package, a new environment variable, or a change in `common-libs/`.
+- A test you want to change or remove to get green.
+
+Decide the rest yourself and say what you chose.
+
+## Where things go (do not invent other places)
+
+- Shared building blocks: `backend/src/common-libs/<area>/` with an `index.ts`. Import as `common-libs/<area>`.
+- A feature: `backend/src/modules/<name>/` with `<name>.controller.ts` (thin), `<name>.service.ts` (rules and database), `<name>.module.ts`, `dto/`, `tests/`.
+- Settings: add to a group in `common-libs/constants/index.ts`, read with `config.get('group.name')`. Nothing else reads `process.env`. New variable also goes in `backend/.env.example`.
+- Route protection: `@Auth()` any signed-in user, `@Auth(UserRole.ADMIN)` admins, `@Public()` no token. The caller: `@User() user: UserEntity`. Check ownership again in the service.
+- Every list: `clampLimit`, `decodeCursor`, `toPage` from `common-libs/utils/pagination` (see `UserService.getUsers`).
+- Create or pay routes: `@Idempotent()`. Routes that can be hammered: add a rule to `rateLimit` in constants and `@RateLimit('<rule>')`.
+- Calls to another service: one `CircuitBreaker` per dependency (`common-libs/utils/circuit-breaker`).
+- Every answer has the same shape; return plain data from the handler and let the interceptor wrap it. Throw Nest exceptions (`NotFoundException`, ...) for errors.
+
+## Rules
+
+- A spec for every file with logic, in the module's `tests/` folder. Write it before the code.
+- Every query limited to what the caller may see.
+- Comments say why. Keep each file small enough to read in one go.
+- The first admin comes from a migration; `DEV_MASTER_PASSWORD` works only outside production. Tell the user to change the admin password and never to set that variable on a server.

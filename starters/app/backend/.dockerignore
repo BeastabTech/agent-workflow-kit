@@ -1,0 +1,6 @@
+node_modules
+dist
+.env
+coverage
+# A build cache from the host would make the compiler think nothing changed and emit no files.
+*.tsbuildinfo

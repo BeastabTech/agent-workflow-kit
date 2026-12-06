@@ -1,0 +1,101 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { spawnSync } = require('child_process');
+const { ROOT } = require('./helpers');
+const { starter, safeName, STARTER } = require('../scripts/starter-project');
+
+const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'awk-starter-'));
+const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(dir, e.name)) : [path.join(dir, e.name)]));
+const rel = (base, files) => files.map((f) => path.relative(base, f).split(path.sep).join('/'));
+
+test('starter: backend only by default, name filled in everywhere, .gitignore in place, kit set up', () => {
+  const dir = path.join(tmp(), 'My Shop API');
+  const r = starter({ target: dir });
+  assert.equal(r.name, 'my-shop-api');
+  const files = rel(dir, walk(dir));
+  assert.ok(files.includes('backend/src/main.ts') && files.includes('docker-compose.yml') && files.includes('backend/.env.example'));
+  assert.ok(files.includes('.gitignore') && !files.includes('gitignore'));
+  assert.ok(!files.some((f) => f.startsWith('frontend/')), 'frontend is only added when asked');
+  const compose = fs.readFileSync(path.join(dir, 'docker-compose.yml'), 'utf8');
+  assert.doesNotMatch(compose, /^  web:|frontend/m, 'a backend-only project must not have a web service to build');
+  assert.match(compose, /^  api:[\s\S]*^volumes:/m);
+  for (const f of walk(dir)) assert.doesNotMatch(fs.readFileSync(f, 'utf8'), /__APP_NAME__/, `${f} still has the placeholder`);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'backend', 'package.json'), 'utf8')).name, 'my-shop-api-backend');
+  assert.match(fs.readFileSync(path.join(dir, 'docker-compose.yml'), 'utf8'), /^name: my-shop-api$/m);
+  // the workflow kit is set up in it, with this project's commands
+  assert.ok(files.includes('AGENTS.md') && files.includes('.agents/config.json'));
+  assert.equal(JSON.parse(fs.readFileSync(path.join(dir, '.agents', 'config.json'), 'utf8')).commands.install, 'npm run setup');
+  assert.match(fs.readFileSync(path.join(dir, '.gitignore'), 'utf8'), /node_modules\/[\s\S]*\.agents\/\.budget\//); // starter's lines and the kit's
+});
+
+test('starter: --with-frontend adds the frontend; --no-kit leaves the kit out; --dry-run writes nothing', () => {
+  const dir = path.join(tmp(), 'app');
+  starter({ target: dir, 'with-frontend': true, 'no-kit': true });
+  assert.ok(fs.existsSync(path.join(dir, 'frontend', 'lib', 'api-client.ts')) && fs.existsSync(path.join(dir, 'frontend', 'Dockerfile')));
+  const compose = fs.readFileSync(path.join(dir, 'docker-compose.yml'), 'utf8');
+  assert.match(compose, /^  web:\n[\s\S]*context: \.\/frontend/m);
+  assert.doesNotMatch(compose, /# (>>>|<<<) frontend/, 'the markers are for the kit, not for the project');
+  assert.ok(fs.existsSync(path.join(dir, 'frontend', 'lib', 'types', 'api.generated.ts')));
+  assert.equal(fs.existsSync(path.join(dir, 'AGENTS.md')), false);
+  const dry = path.join(tmp(), 'dry');
+  assert.ok(starter({ target: dry, 'dry-run': true }).written.length > 50);
+  assert.equal(fs.existsSync(dry), false);
+});
+
+test('starter: refuses a folder that has files; --force adds beside them and overwrites nothing', () => {
+  const dir = tmp();
+  fs.writeFileSync(path.join(dir, 'README.md'), 'mine\n');
+  assert.throws(() => starter({ target: dir, 'no-kit': true }), /not empty/);
+  starter({ target: dir, 'no-kit': true, force: true });
+  assert.equal(fs.readFileSync(path.join(dir, 'README.md'), 'utf8'), 'mine\n');
+  assert.ok(fs.existsSync(path.join(dir, 'backend', 'package.json')));
+});
+
+test('starter: the CLI takes the folder as a plain word and prints the next steps', () => {
+  const dir = path.join(tmp(), 'cli-app');
+  const r = spawnSync(process.execPath, [path.join(ROOT, 'bin', 'agent-workflow-kit.js'), 'starter', dir, '--no-kit'], { encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /Created cli-app[\s\S]*backend only[\s\S]*npm run setup[\s\S]*npm run dev:backend/);
+  assert.doesNotMatch(r.stdout, /dev:frontend/);
+  assert.equal(spawnSync(process.execPath, [path.join(ROOT, 'bin', 'agent-workflow-kit.js'), 'starter'], { encoding: 'utf8' }).status, 1);
+});
+
+test('safeName: anything becomes a name npm, Docker and Postgres accept', () => {
+  assert.equal(safeName('My App_2'), 'my-app-2');
+  assert.equal(safeName('--weird--'), 'weird');
+  assert.equal(safeName('!!!'), 'my-app');
+});
+
+test('starter template: clean, complete and self-consistent', () => {
+  const files = rel(STARTER, walk(STARTER));
+  // nothing that must never ship
+  for (const f of files) assert.doesNotMatch(f, /(^|\/)(node_modules|dist|\.next|coverage)\/|(^|\/)\.env$|package-lock\.json$|\.tsbuildinfo$/, `${f} must not be in the starter`);
+  // every backend file with logic has a spec: the starter's own checker, which needs no install
+  const check = spawnSync(process.execPath, [path.join(STARTER, 'backend', 'scripts', 'check-specs.js')], { encoding: 'utf8' });
+  assert.equal(check.status, 0, check.stdout + check.stderr);
+  // every environment variable the code reads is documented in .env.example, and the reverse
+  const constants = fs.readFileSync(path.join(STARTER, 'backend/src/common-libs/constants/index.ts'), 'utf8');
+  const example = fs.readFileSync(path.join(STARTER, 'backend/.env.example'), 'utf8');
+  const read = [...constants.matchAll(/process\.env\.([A-Z_]+)/g)].map((m) => m[1]).filter((v) => v !== 'NODE_ENV');
+  for (const v of new Set(read)) assert.match(example, new RegExp(`^${v}=`, 'm'), `${v} is read but missing from .env.example`);
+  // only the constants file reads the environment (plus the two entry scripts that must set it up)
+  for (const f of files.filter((x) => x.startsWith('backend/src/') && x.endsWith('.ts') && !/constants\/index\.ts$|openapi\.ts$/.test(x))) {
+    assert.doesNotMatch(fs.readFileSync(path.join(STARTER, f), 'utf8'), /process\.env/, `${f} reads process.env; use ConfigService`);
+  }
+  // the frontend's generated types were made from the API description that ships beside the backend
+  const api = JSON.parse(fs.readFileSync(path.join(STARTER, 'backend/openapi.json'), 'utf8'));
+  const generated = fs.readFileSync(path.join(STARTER, 'frontend/lib/types/api.generated.ts'), 'utf8');
+  for (const schema of Object.keys(api.components.schemas)) assert.ok(generated.includes(`${schema}:`), `frontend types lack ${schema}: run api:types`);
+  for (const route of Object.keys(api.paths)) assert.ok(generated.includes(`"${route}"`), `frontend types lack ${route}`);
+});
+
+test('starter and its skill say nothing about how or why someone might be assessed', () => {
+  const banned = /interview|live[- ]coding|whiteboard/i;
+  for (const f of [...walk(STARTER), path.join(ROOT, 'skills', 'backend-starter', 'SKILL.md'), path.join(ROOT, 'scripts', 'starter-project.js')]) {
+    assert.doesNotMatch(fs.readFileSync(f, 'utf8'), banned, f);
+  }
+});

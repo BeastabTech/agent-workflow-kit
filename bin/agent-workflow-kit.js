@@ -7,6 +7,7 @@
  *   npx <package> init [--preset normal] [--tools claude,codex,...] [--answers a.json] [--with-git-hooks] [--dry-run]
  *   npx <package> export-skills [--to agents,codex,cursor,gemini,claude]
  *   npx <package> remove [--yes] [--force]
+ *   npx <package> starter <dir> [--with-frontend]
  *   npx <package> version
  *
  * The scripts stay the single implementation; this file only routes to them.
@@ -19,6 +20,7 @@ const COMMANDS = {
   init: ['init-project.js', 'Set the workflow up in a project (writes AGENTS.md, rules, .agents/, .gitignore lines)'],
   'export-skills': ['export-skills.js', 'Copy the skills to the folders other agent tools read'],
   remove: ['remove-project.js', 'Remove what init wrote; shows the list first, deletes only with --yes'],
+  starter: ['starter-project.js', 'New project from the starter: `starter <dir> [--with-frontend]` (NestJS API with login, optional Next.js app)'],
 };
 
 function help() {
@@ -41,6 +43,7 @@ if (!COMMANDS[cmd]) {
   help();
   process.exit(1);
 }
-const args = rest.includes('--target') || rest.includes('--help') ? rest : ['--target', process.cwd(), ...rest];
+// `starter` names its own folder; every other command works on the current folder unless told otherwise.
+const args = cmd === 'starter' || rest.includes('--target') || rest.includes('--help') ? rest : ['--target', process.cwd(), ...rest];
 const r = spawnSync(process.execPath, [path.join(SCRIPTS, COMMANDS[cmd][0]), ...args], { stdio: 'inherit' });
 process.exit(r.status === null ? 1 : r.status);
