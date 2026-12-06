@@ -77,6 +77,8 @@ test('starter template: clean, complete and self-consistent', () => {
   // every backend file with logic has a spec: the starter's own checker, which needs no install
   const check = spawnSync(process.execPath, [path.join(STARTER, 'backend', 'scripts', 'check-specs.js')], { encoding: 'utf8' });
   assert.equal(check.status, 0, check.stdout + check.stderr);
+  // container health checks must not rely on how `localhost` resolves inside an image (IPv6 first on some)
+  assert.doesNotMatch(fs.readFileSync(path.join(STARTER, 'docker-compose.yml'), 'utf8'), /wget[^\n]*localhost/);
   // every environment variable the code reads is documented in .env.example, and the reverse
   const constants = fs.readFileSync(path.join(STARTER, 'backend/src/common-libs/constants/index.ts'), 'utf8');
   const example = fs.readFileSync(path.join(STARTER, 'backend/.env.example'), 'utf8');

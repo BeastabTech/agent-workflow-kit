@@ -43,7 +43,7 @@ services:
     ports: ['3000:3000']
     healthcheck:
       # Healthy only when the API answers and can reach the database.
-      test: ['CMD', 'wget', '-qO-', 'http://localhost:3000/v1/health']
+      test: ['CMD', 'wget', '-qO-', 'http://127.0.0.1:3000/v1/health']
       interval: 3s
       timeout: 3s
       retries: 20
@@ -61,7 +61,8 @@ services:
         NEXT_PUBLIC_API_URL: http://localhost:3000/v1
     ports: ['3001:3001']
     healthcheck:
-      test: ['CMD', 'wget', '-qO-', 'http://localhost:3001/login']
+      # 127.0.0.1, not localhost: inside the container localhost can mean IPv6, and this server listens on IPv4.
+      test: ['CMD', 'wget', '-qO-', 'http://127.0.0.1:3001/login']
       interval: 3s
       timeout: 3s
       retries: 20
