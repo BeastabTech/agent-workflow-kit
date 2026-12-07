@@ -34,5 +34,7 @@ User stops: <where the user must decide or approve>
 Out of scope: <what you will not do>
 ```
 
+Size check: when the goal is to fix bugs, a step that touches more than about 10 files, or moves the code to a new framework or layout, is a rewrite. Name it as one, give the in-place fix beside it, and let the owner choose. Under a time limit, use the `timebox` skill.
+
 ## 4. Wait for OK
 Do not write code until the owner agrees. In a kit project save the plan in `.agents/PLAN.md` and set `Status: approved` only after their typed yes; worker agents ask the human until then. If the work splits into independent steps, offer to run them as separate agents (see the `manager` skill).

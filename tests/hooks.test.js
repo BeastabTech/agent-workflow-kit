@@ -196,3 +196,30 @@ test('done gate: blocks a stop after code edits without tests, once, per edition
   write(use('1', 'Edit', { file_path: '/p/src/a.ts' }), use('2', 'Write', { file_path: '/p/src/a.spec.ts' }), use('3', 'Bash', { command: 'npx jest' }), res('3', 'Tests: 3 passed, 3 total'));
   assert.ok(!blocked(stop({ AWK_PRESET: 'best' }, 's8')), 'best satisfied');
 });
+
+test('session-start: names other enabled plugins that gate Write/Edit/Bash, honours a project opt-out', () => {
+  const { dir } = tmpRepo({ workMode: 'shared' });
+  const home = fs.mkdtempSync(path.join(require('os').tmpdir(), 'awk-home-'));
+  const plug = (name, hooks) => {
+    const at = path.join(home, 'plugins', name);
+    fs.mkdirSync(path.join(at, 'hooks'), { recursive: true });
+    fs.writeFileSync(path.join(at, 'hooks', 'hooks.json'), JSON.stringify({ hooks }));
+    return [{ scope: 'user', installPath: at }];
+  };
+  const cmd = { hooks: [{ type: 'command', command: 'node gate.js' }] };
+  fs.mkdirSync(path.join(home, '.claude', 'plugins'), { recursive: true });
+  fs.writeFileSync(path.join(home, '.claude', 'plugins', 'installed_plugins.json'), JSON.stringify({ plugins: {
+    'gatey@m': plug('gatey', { PreToolUse: [{ matcher: 'Edit|Write', ...cmd }, { matcher: '.*', ...cmd }] }),
+    'quiet@m': plug('quiet', { PreToolUse: [{ matcher: '^mcp__', ...cmd }], Stop: [cmd] }),
+    'agent-workflow-kit@agent-workflow-kit': plug('awk', { PreToolUse: [{ matcher: 'Bash', ...cmd }] }),
+  } }));
+  fs.writeFileSync(path.join(home, '.claude', 'settings.json'), JSON.stringify({ enabledPlugins: { 'gatey@m': true, 'quiet@m': true, 'agent-workflow-kit@agent-workflow-kit': true } }));
+  const env = { HOME: home, USERPROFILE: home };
+  const ctx = runHook('session-start', { cwd: dir, source: 'startup' }, env).json.hookSpecificOutput.additionalContext;
+  assert.match(ctx, /gatey@m \(2 hooks\)/);
+  assert.match(ctx, /"enabledPlugins": \{"gatey@m":false\}/);
+  assert.doesNotMatch(ctx, /quiet@m|agent-workflow-kit@/);
+  fs.mkdirSync(path.join(dir, '.claude'));
+  fs.writeFileSync(path.join(dir, '.claude', 'settings.json'), JSON.stringify({ enabledPlugins: { 'gatey@m': false } }));
+  assert.doesNotMatch(runHook('session-start', { cwd: dir, source: 'startup' }, env).json.hookSpecificOutput.additionalContext, /Other plugins/);
+});

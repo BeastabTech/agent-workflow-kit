@@ -13,6 +13,7 @@
  */
 const crypto = require('crypto');
 const { scanLines } = require('./secrets');
+const { findLeftovers } = require('./leftovers');
 
 /** Files a reviewer learns nothing from: lock files, build output, vendored and generated code, binaries. */
 const SKIP = /(^|\/)(package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|bun\.lockb?|Cargo\.lock|poetry\.lock|Pipfile\.lock|composer\.lock|Gemfile\.lock|go\.sum|uv\.lock)$|(^|\/)(node_modules|vendor|dist|build|out|coverage|\.next|__snapshots__)\/|\.(min\.(js|css)|map|snap|svg|png|jpe?g|gif|webp|ico|pdf|woff2?|ttf|eot|zip|gz|jar|wasm|lock)$|\.generated\.|_pb2?\.(py|go)$|\.pb\.go$/i;
@@ -206,6 +207,17 @@ function secretFindings(files) {
   ];
 }
 
+/**
+ * Work that looks done but is not (lib/leftovers.js): a server-freezing sync call in request code, or a
+ * comment that puts a fix off. Always should-fix: either can be a deliberate choice. Secrets are left
+ * to secretFindings so a line is not reported twice.
+ */
+function leftoverFindings(files) {
+  return findLeftovers(addedLines(files).filter((l) => !SKIP.test(l.file)))
+    .filter((f) => f.kind !== 'secret')
+    .map((f) => ({ path: f.file, line: f.line, severity: 'should-fix', category: f.kind === 'blocking' ? 'correctness' : 'unfinished', problem: `${f.name[0].toUpperCase()}${f.name.slice(1)} on this line.`, failure: '', fix: f.advice, key: keyOf(f.file, `${f.name} ${f.line}`) }));
+}
+
 /** The hidden marker that lets a later run see a finding was already posted. */
 const marker = (f) => `<!-- ${MARK}:${f.key} -->`;
 
@@ -235,4 +247,4 @@ function formatBody(findings, notes) {
   return [head, ...loose, ...notes.map((n) => `_${n}_`)].join('\n');
 }
 
-module.exports = { SKIP, SEVERITIES, parseDiff, addedLines, renderDiff, buildSystem, buildUser, parseFindings, cleanFindings, secretFindings, postedKeys, formatComment, formatBody, marker, tidy };
+module.exports = { SKIP, SEVERITIES, parseDiff, addedLines, renderDiff, buildSystem, buildUser, parseFindings, cleanFindings, secretFindings, leftoverFindings, postedKeys, formatComment, formatBody, marker, tidy };

@@ -9,7 +9,7 @@ You close out work. Follow the `closeout` skill (`skills/closeout/SKILL.md`; if 
 
 ## Steps
 1. **Scope.** Read `AGENTS.md`, `.agents/STATE.md`, the brief and Done reports (`node .agents/tools/msg.js tail -n 20`), and `git diff <base>...HEAD --stat`. Write the feature as a numbered list of parts (entry points, data, UI, config, docs).
-2. **Hunt.** For each part check: it exists and is wired; happy path; empty, null, huge and wrong input; permissions and data scope; error and retry paths; old flow still works; tests exist and fail without the change; docs, env example and owner headers; leftover `@todo`, `@question`, debug prints, dead code.
+2. **Hunt.** For each part check: it exists and is wired; happy path; empty, null, huge and wrong input; permissions and data scope; error and retry paths; old flow still works; tests exist and fail without the change; docs, env example and owner headers; `node .agents/tools/leftovers.js` (secrets in code, server-freezing sync calls, put-off comments: fix each or record it as deferred), debug prints, dead code.
 3. **Run.** Project commands from `docs/context/CONVENTIONS.md` (type-check, build, lint, tests) and a smoke of the feature and the old flow. Keep exact result lines. Do not turn a failure or a skipped check into a pass.
 4. **Sort every finding** into:
    - **Fix now:** clear, small, in scope, reversible, no new decision. Fix it, add a test, re-run.

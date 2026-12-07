@@ -296,3 +296,20 @@ test('the reusable workflow passes inputs as env only and never puts an expressi
   const script = fs.readFileSync(path.join(ROOT, 'scripts', 'pr-check.js'), 'utf8');
   for (const name of [...y.matchAll(/^\s+(AWK_[A-Z_]+):/gm)].map((m) => m[1])) assert.ok(script.includes(`env.${name}`), `${name} is set by the workflow but not read by the script`);
 });
+
+test('leftoverFindings: a blocking call in request code and a put-off comment are should-fix, secrets are not repeated', () => {
+  const diff = [
+    'diff --git a/src/email.service.ts b/src/email.service.ts',
+    '--- a/src/email.service.ts',
+    '+++ b/src/email.service.ts',
+    '@@ -1,0 +1,3 @@',
+    '+  Atomics.wait(buf, 0, 0, ms);',
+    "+  secret: 'linklock-default-secret', // Known issue, fixed in its own step",
+    '+  return true;',
+  ].join('\n');
+  const files = R.parseDiff(diff);
+  const out = R.leftoverFindings(files);
+  assert.deepEqual(out.map((f) => [f.line, f.severity, f.category]), [[1, 'should-fix', 'correctness'], [2, 'should-fix', 'unfinished']]);
+  assert.match(out[0].problem, /^Blocking call: Atomics\.wait/);
+  assert.equal(R.secretFindings(files).length, 1);
+});

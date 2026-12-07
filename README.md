@@ -126,6 +126,7 @@ More: [docs/FLOW.md](docs/FLOW.md).
 | `.gitignore` | Adds the kit's local state, `.claude/settings.local.json`, and the lines you accepted from its check (env files, dependency and build folders that exist and are not ignored) |
 | `.agents/STATE.md`, `HANDOFF.md`, `BUGS.md`, `PLAN.md` | Shared state (one owner), hand-off note, bug list, the plan the user approved |
 | `.agents/tools/msg.js` | Message log CLI for agent-to-agent messages and file claims (any tool can run it) |
+| `.agents/tools/leftovers.js` | Lists what looks done but is not, in the branch's changes: secrets in code, server-freezing sync calls in request code, TODO / "known issue" comments. Run before saying done |
 | `.githooks/*`, `.agents/tools/git-guard.js` | Optional tool-neutral pre-commit and commit-msg checks |
 | `.agents/skills/*` | Optional: the skills exported for non-Claude agents |
 
@@ -137,7 +138,7 @@ More: [docs/FLOW.md](docs/FLOW.md).
 |---|---|
 | Setup and memory | `init`, `backend-starter`, `docs-sync`, `context-budget`, `lessons`, `caveman` |
 | Several agents | `manager`, `state-keeper`, `agent-comms`, `handoff`, `peer-review`, `team-message`, `team-status` |
-| Everyday engineering | `discover`, `plan`, `tdd`, `debug`, `bug-intake`, `safe-change`, `self-review`, `closeout`, `git-workflow` |
+| Everyday engineering | `discover`, `plan`, `tdd`, `debug`, `bug-intake`, `safe-change`, `self-review`, `closeout`, `git-workflow`, `timebox` (work against a clock) |
 | Low-context delegation and loops | `delegate`, `loop` |
 | Backend and data | `api-design`, `db-migration`, `file-uploads`, `timezones-i18n`, `ai-feature`, `security-audit` |
 | Frontend and apps | `frontend-design`, `responsive-ui`, `html-page`, `design-review`, `webapp-testing`, `mobile-app` |
@@ -181,22 +182,29 @@ Off switches: `AWK_HOOKS=off`, `AWK_DISABLE=<check>,<check>`, plugin options, or
 
 ---
 
-## Start a new project from the starter
+## Start a new project from a starter
 
-One command gives a running API: NestJS 10, Prisma 5, PostgreSQL 16, Redis 7 (optional), JWT login with access and refresh tokens, users with two roles, rate limit, idempotency keys, one response shape, tests. Add `--with-frontend` for a Next.js app that signs in against it, with types generated from the API so the two cannot drift.
+One command gives a running API: Prisma 5, PostgreSQL 16, Redis 7 (optional), JWT login with access and refresh tokens, signed-in devices, users with two roles, rate limits, idempotency keys, one response shape, tests. On NestJS 10, or with `--express` the same API on plain Express 5. Add `--with-frontend` for a Next.js app that signs in against it, with types generated from the API so the two cannot drift.
+
+| Starter | Command | For |
+|---|---|---|
+| NestJS full | `starter my-app [--with-frontend]` | a product with users; decorators and dependency injection |
+| Express full | `starter my-app --express [--with-frontend]` | the same API, routes and frontend, without decorators: every step can be read and debugged |
+| NestJS lite | `starter my-app --lite` | a small or short task: no Docker, no database, no login; `starter add <piece>` later |
+| Express lite | `starter my-app --express --lite` | the same, on plain Express 5 |
 
 ```bash
-npx @beastab/agent-workflow-kit starter my-app            # backend only
-npx @beastab/agent-workflow-kit starter my-app --with-frontend
+npx @beastab/agent-workflow-kit starter my-app --express --with-frontend
 cd my-app && npm run setup && npm run dev:backend
-
-npx @beastab/agent-workflow-kit starter my-app --lite     # NestJS only: no Docker, no database, no login
-npx @beastab/agent-workflow-kit starter add kv            # in a lite project: add a piece when you need it
 ```
+
+Asked to build an API or an app, an agent with the kit (`backend-starter` skill) first shows these four and asks which one, or whether you want something different. Something different is built with the closest starter as the reference: the starters ship in the package (`node_modules/@beastab/agent-workflow-kit/starters/`), so the agent reads their layout, auth, limits and tests instead of inventing its own.
 
 `npm run setup` starts Postgres and Redis in Docker, installs, migrates and seeds. Sign in as `admin@example.com` / `Password123!`. The project comes with the kit already set up, and the `backend-starter` skill adds features to it in guided steps: it asks what you need, agrees a plan, then builds one tested slice at a time. Layout and rules: the project's own `README.md`.
 
 `--lite` has the same layout and the same code with the parts that need infrastructure left out; it runs with `npm install`. `starter add kv | idempotency | auth-header` copies a building block from the full starter into it and prints the wiring.
+
+`--express` gives the full starter's API (same routes, answers, database schema, Docker setup and frontend) on plain Express 5 and zod: `backend/src/app.ts` lists every step a request takes, in order, and a route's protection is middleware on that route (`guard()`, `limit()`, `idempotent()`). The API description `backend/openapi.json` is written by hand; a test fails when it and the routes differ. `--express --lite` is the small one: per-address rate limit, request ids in every log line, secrets hidden in logs, a clean stop on SIGTERM. Both have VS Code debug entries for the API and the tests.
 
 ## Checks before rules
 

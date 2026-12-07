@@ -41,7 +41,7 @@ Only the secret scan, no model and no key:
 |---|---|---|
 | `review` | `true` | Review the diff for correctness bugs |
 | `security` | `false` | Also review for security flaws (access control, injection, secrets, unsafe input handling) |
-| `secret-scan` | `true` | Scan added lines for committed credentials; no model needed |
+| `secret-scan` | `true` | Scan added lines for committed credentials, plus leftovers (a server-freezing sync call in request code, a TODO or "known issue" comment; should-fix only); no model needed |
 | `provider` | `anthropic` | `anthropic`, or `openai` for any OpenAI-compatible chat completions API |
 | `model` | none | Model id. Required when `review` or `security` is on |
 | `base-url` | provider default | API base URL, for example `https://openrouter.ai/api/v1`. Must be https; http only for localhost |

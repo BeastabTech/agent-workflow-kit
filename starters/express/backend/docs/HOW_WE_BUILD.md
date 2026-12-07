@@ -1,0 +1,51 @@
+# How we build here
+
+For every person and agent who adds or changes something in this project. Short on purpose: read it once, then open the other guides only when the task needs them.
+
+Paths below start at the API folder, `backend/`.
+
+## The flow for every feature or change
+
+1. **Read first.** Find what already exists for the job: `src/common-libs/` (each folder has an `index.ts`), the closest module in `src/modules/`, `common-libs/constants`. Reuse before you write.
+2. **Ask, with options.** One message: what you understood, the open questions (numbered), and two or three ways to build it, each with its cost, and the one you recommend. Wait for the answer.
+3. **Plan, get the yes.** One screen: tables and fields, routes and who may call each, rules, the tests you will write, what is out of scope. Build nothing before the yes.
+4. **Build one slice at a time, test first.** Spec red, code, spec green, then the next slice. After each slice: what changed (files), the test line, what is next.
+5. **Prove it.** `npm run check && npm run test:e2e`. Add a parallel test when two requests can collide, a latency number when speed matters (`TESTING.md`).
+6. **Report.** What you built, what you chose without asking and why, what is not done.
+
+A change that is obvious and small (a typo, a renamed variable, one field the plan already named): do it and say what you did.
+
+## Stop and ask, with your recommendation
+
+- Anything that breaks what runs today: a renamed or removed route, response field or enum value, a column made required, a changed default. Say who is affected and offer the additive way first (new optional field, new route, nullable column).
+- A new package, a new environment variable, a change in `common-libs/`.
+- A rule the plan did not cover; who may see or change other people's data; delete or mark as deleted.
+- A test you want to change or remove to get green.
+
+## Code style
+
+- **Small files.** 200 lines at most for a source file (`npm run check` fails above it). Split by what the parts do: rules in the service, mapping in a `*.mapper.ts`, a pure calculation in its own file, a query builder next to the service. Never split in the middle of one idea. Example: `common-libs/redis/kv.service.ts` (Redis or memory, recovery) and `memory-store.ts` (the map with expiry).
+- **One job per function.** The name says what it returns or does. If the name needs "and", it is two functions.
+- **Constants, not magic numbers.** Times, limits, sizes, key names: in `common-libs/constants/index.ts` with a default, handed to a service through its constructor. An environment variable only when a deployment may need another value; then also in `.env.example` and the environment check.
+- **Reuse.** Lists use `common-libs/utils/pagination`; errors are `HttpError` helpers (`notFound()`, `conflict()`); handlers answer with `ok(res, data)`; input is checked with `parse(schema, value)`; calls to other services go through one `CircuitBreaker` each.
+- **No over-engineering.** No interface, base class, factory or generic helper until a second real use exists. No option nobody asked for. Plain code that a new person reads once and understands.
+- **Comments say why**, not what. A file starts with one short comment saying what it is for.
+- **Thin controllers.** URLs and middleware in `*.routes.ts`, input checks in the controller, every rule in the service, where a spec can reach it. No `req` or `res` in a service.
+
+## Tests
+
+- A spec for every file with logic, in the `tests/` folder next to it (`npm run check` fails otherwise).
+- Write the spec first and see it fail. A test that never failed proves nothing.
+- End to end for every route: happy path, 400, 401, 403, 404.
+- Two requests at once, and speed: `TESTING.md`.
+
+## Guides, read when the task needs them
+
+| Task | Read |
+|---|---|
+| Unit, end-to-end, parallel and latency tests | `docs/TESTING.md` |
+| Two requests can change the same row (status, stock, balance, "only once") | `docs/CONCURRENCY.md` |
+| A big file, an import, a report, a long calculation | `docs/CPU_HEAVY.md` |
+| Folder layout, module example, commands | `README.md` |
+
+Some examples in these guides name NestJS pieces of the other starter. Here each is a middleware on the route, in its `*.routes.ts`: `@Auth(...)` is `guard(...)`, `@RateLimit('x')` is `limit('x')`, `@Idempotent()` is `idempotent(kv, config.idempotency)`, an exception filter is `prismaErrors` and `errorHandler` in `src/app.ts`.

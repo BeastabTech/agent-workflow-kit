@@ -3,6 +3,8 @@
 /**
  * SessionStart: tells the agent where the project's hand-off and state files are,
  * plus the personal reply style. Silent in projects without .agents/.
+ * In a kit project it also names other enabled plugins that gate Write/Edit/Bash (lib/plugins.js),
+ * read from ~/.claude and the project's .claude/settings*.json.
  */
 const fs = require('fs');
 const path = require('path');
@@ -10,6 +12,7 @@ const { loadConfig, sharedRoot, enabled } = require('../lib/config');
 const { readInput } = require('../lib/hook-io');
 const { limitsFrom, machine } = require('../lib/budget');
 const presets = require('../lib/presets');
+const { gateNote } = require('../lib/plugins');
 
 const STYLES = {
   'caveman-lite': 'Reply style (personal setting): terse. Drop filler, pleasantries and hedging; keep full sentences, exact code, paths and numbers.',
@@ -43,6 +46,10 @@ function main() {
     try {
       const m = machine(lim);
       if (m) notes.push(`${m.text} Re-check with: node .agents/tools/budget.js machine.`);
+    } catch (_) {}
+    try {
+      const gates = gateNote(require('os').homedir(), cfg.root);
+      if (gates) notes.push(gates);
     } catch (_) {}
     if (cfg.mergeFlow.noBackMerge.length) notes.push(`Merge rule: never merge, pull or rebase ${cfg.mergeFlow.noBackMerge.join(', ')} into a feature branch. To release a feature there, resolve conflicts on a branch cut from the target (${cfg.mergeFlow.integrationPrefix}...), see the git-workflow skill.`);
     const unset = Array.isArray(cfg.unset) ? cfg.unset.filter((k) => typeof k === 'string').slice(0, 8) : [];

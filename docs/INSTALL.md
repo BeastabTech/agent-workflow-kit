@@ -70,6 +70,12 @@ Creates a NestJS + Prisma + PostgreSQL API with login and users (and, with `--wi
 
 `--lite` creates the small one instead: NestJS and TypeScript only, data in memory, no Docker (`npm install`, then `npm run start:dev`). Inside a lite project, `npx @beastab/agent-workflow-kit starter add <piece>` adds `kv` (key-value store and rate limit), `idempotency` or `auth-header` (caller from the `x-user-id` header), and prints the lines to add to `app.module.ts`.
 
+`--express` creates the same full project on plain Express 5 and zod (no NestJS): the same routes, answers, database, Docker setup and, with `--with-frontend`, the same Next.js app. `npm run setup`, then `npm run dev:backend`, or `npm --prefix backend run start:debug` to attach a debugger.
+
+`--express --lite` creates the small one on Express 5: `npm install`, then `npm run start:dev`. Its `README.md` shows how a module is built and what is already safe.
+
+The four starters ship inside the package, in `starters/` (`app` NestJS full, `express` what Express full changes, `lite`, `express-lite`). With the kit installed in a project they are in `node_modules/@beastab/agent-workflow-kit/starters/`; an agent asked to build something different reads them as the reference.
+
 ## Both at once
 
 Install the plugin for Claude Code users, and commit the files from `init` so everyone else on the team gets the same rules.

@@ -1,0 +1,18 @@
+{
+  "rootDir": ".",
+  "testRegex": ".*\\.e2e-spec\\.ts$",
+  "moduleFileExtensions": [
+    "ts",
+    "js",
+    "json"
+  ],
+  "transform": {
+    "^.+\\.ts$": "ts-jest"
+  },
+  "testEnvironment": "node",
+  "testTimeout": 20000,
+  "moduleNameMapper": {
+    "^common-libs/(.*)$": "<rootDir>/../../src/common-libs/$1",
+    "^modules/(.*)$": "<rootDir>/../../src/modules/$1"
+  }
+}

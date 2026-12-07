@@ -6,7 +6,7 @@ const os = require('os');
 const path = require('path');
 const { spawnSync } = require('child_process');
 const { ROOT } = require('./helpers');
-const { starter, safeName, STARTER, LITE, LITE_SHARED, PIECES } = require('../scripts/starter-project');
+const { starter, safeName, STARTER, LITE, LITE_SHARED, EXPRESS, EXPRESS_LITE, EXPRESS_SHARED, EXPRESS_COPIES, expressCopies, MIRRORED, PIECES } = require('../scripts/starter-project');
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'awk-starter-'));
 const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(dir, e.name)) : [path.join(dir, e.name)]));
@@ -97,7 +97,7 @@ test('starter template: clean, complete and self-consistent', () => {
 });
 
 test('starter and lite: a spec sits in the tests folder next to the file it tests', () => {
-  for (const root of [STARTER, path.resolve(STARTER, '..', 'lite')]) {
+  for (const root of [STARTER, LITE, EXPRESS_LITE, EXPRESS]) {
     for (const spec of rel(root, walk(root)).filter((f) => f.endsWith('.spec.ts') && f.includes('src/'))) {
       const source = path.join(root, path.dirname(path.dirname(spec)), path.basename(spec, '.spec.ts') + '.ts');
       assert.equal(path.basename(path.dirname(spec)), 'tests', `${spec} is not in a tests folder`);
@@ -108,7 +108,7 @@ test('starter and lite: a spec sits in the tests folder next to the file it test
 
 test('starter and lite: agent rules, guides and commands ship; without the kit AGENTS.md + CLAUDE.md, with it one section added', () => {
   const commands = ['feature', 'build', 'change', 'race-test', 'load-test', 'check-work'].map((c) => `.claude/commands/${c}.md`);
-  for (const [opts, api] of [[{}, 'backend/'], [{ lite: true }, '']]) {
+  for (const [opts, api] of [[{}, 'backend/'], [{ express: true }, 'backend/'], [{ lite: true }, ''], [{ express: true, lite: true }, '']]) {
     const bare = path.join(tmp(), 'bare');
     starter({ target: bare, 'no-kit': true, ...opts });
     const files = rel(bare, walk(bare));
@@ -173,7 +173,7 @@ test('starter: sessions, audit fields and the two guides ship, and the README na
 
 test('starter and its skill say nothing about how or why someone might be assessed', () => {
   const banned = /interview|live[- ]coding|whiteboard/i;
-  for (const f of [...walk(STARTER), ...walk(LITE), path.join(ROOT, 'skills', 'backend-starter', 'SKILL.md'), path.join(ROOT, 'scripts', 'starter-project.js')]) {
+  for (const f of [...walk(STARTER), ...walk(LITE), ...walk(EXPRESS), ...walk(EXPRESS_LITE), path.join(ROOT, 'skills', 'backend-starter', 'SKILL.md'), path.join(ROOT, 'skills', 'timebox', 'SKILL.md'), path.join(ROOT, 'scripts', 'starter-project.js')]) {
     assert.doesNotMatch(fs.readFileSync(f, 'utf8'), banned, f);
   }
 });
@@ -257,4 +257,137 @@ test('add: says what exists for an unknown piece, and refuses a folder that is n
   starter({ target: full, 'no-kit': true });
   assert.throws(() => starter({ add: 'kv', target: full }), /already has every piece/);
   for (const p of Object.values(PIECES)) for (const f of p.files) assert.ok(fs.existsSync(path.join(p.from, f)), `${f} is listed in a piece but missing`);
+});
+
+// ---- Express lite starter
+
+test('express lite: Express 5 only, no NestJS, name filled in, clean template, every logic file has a spec', () => {
+  for (const f of rel(EXPRESS_LITE, walk(EXPRESS_LITE))) assert.doesNotMatch(f, /(^|\/)(node_modules|dist|coverage)\/|(^|\/)\.env$|package-lock\.json$|\.tsbuildinfo$/, `${f} must not be in the starter`);
+  const dir = path.join(tmp(), 'Plain Api');
+  const r = starter({ target: dir, express: true, lite: true, 'no-kit': true });
+  assert.equal(r.name, 'plain-api');
+  const files = rel(dir, walk(dir));
+  for (const f of ['src/main.ts', 'src/app.ts', '.gitignore', 'README.md', '.vscode/launch.json', 'docs/HOW_WE_BUILD.md', 'src/common-libs/rate-limit/rate-limit.middleware.ts']) assert.ok(files.includes(f), `${f} missing`);
+  const pkg = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8'));
+  assert.equal(pkg.name, 'plain-api');
+  assert.match(pkg.dependencies.express, /^\^5\./);
+  assert.ok(!Object.keys({ ...pkg.dependencies, ...pkg.devDependencies }).some((d) => d.startsWith('@nestjs/')), 'no NestJS package');
+  const ts = files.filter((f) => f.endsWith('.ts'));
+  const text = ts.map((f) => fs.readFileSync(path.join(dir, f), 'utf8')).join('\n');
+  assert.doesNotMatch(text, /@nestjs|@Injectable|@Controller/, 'no NestJS code');
+  for (const f of walk(dir)) assert.doesNotMatch(fs.readFileSync(f, 'utf8'), /__APP_NAME__/, f);
+  // settings: only constants reads the environment (bootstrap hands it to the start-up check); every variable is documented
+  for (const f of ts.filter((x) => x.startsWith('src/') && !/constants\/index\.ts$|bootstrap\/main\.ts$/.test(x))) assert.doesNotMatch(fs.readFileSync(path.join(dir, f), 'utf8'), /process\.env/, `${f} reads process.env`);
+  const example = fs.readFileSync(path.join(dir, '.env.example'), 'utf8');
+  for (const v of new Set([...fs.readFileSync(path.join(dir, 'src/common-libs/constants/index.ts'), 'utf8').matchAll(/process\.env\.([A-Z_]+)/g)].map((m) => m[1]))) assert.match(example, new RegExp(`^${v}=`, 'm'), `${v} missing from .env.example`);
+  const check = specCheck(dir);
+  assert.equal(check.status, 0, check.stdout + check.stderr);
+});
+
+test('express lite: shared files are byte-for-byte the full starter\'s; the README names every setting and the debug entry', () => {
+  const dir = path.join(tmp(), 'same-express');
+  starter({ target: dir, express: true, lite: true, 'no-kit': true });
+  for (const f of EXPRESS_SHARED) {
+    assert.ok(fs.existsSync(path.join(STARTER, 'backend', f)), `${f} is listed as shared but is not in the full starter`);
+    assert.doesNotMatch(fs.readFileSync(path.join(STARTER, 'backend', f), 'utf8'), /@nestjs/, `${f} is shared with Express but uses NestJS`);
+    assert.equal(fs.readFileSync(path.join(dir, f), 'utf8'), fs.readFileSync(path.join(STARTER, 'backend', f), 'utf8'), f);
+  }
+  const readme = fs.readFileSync(path.join(dir, 'README.md'), 'utf8');
+  for (const word of ['GLOBAL_RATE_LIMIT_PER_MIN', 'TRUST_PROXY_HOPS', 'CORS_WHITELIST', 'start:debug', 'x-request-id', 'API (breakpoints in src)']) assert.ok(readme.includes(word), `README does not mention ${word}`);
+  assert.ok(JSON.parse(fs.readFileSync(path.join(dir, '.vscode', 'launch.json'), 'utf8')).configurations.some((c) => c.name === 'API (breakpoints in src)'));
+});
+
+test('express lite: the CLI sets the kit up and prints Express next steps; NestJS pieces are refused', () => {
+  const dir = path.join(tmp(), 'exp-kit');
+  const r = run(tmp(), path.join(ROOT, 'bin', 'agent-workflow-kit.js'), 'starter', dir, '--express', '--lite');
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /Express 5[\s\S]*npm install[\s\S]*start:dev[\s\S]*9229/);
+  assert.doesNotMatch(r.stdout, /starter add|Docker/);
+  assert.match(JSON.parse(fs.readFileSync(path.join(dir, '.agents', 'config.json'), 'utf8')).stack || fs.readFileSync(path.join(dir, 'AGENTS.md'), 'utf8'), /Express/);
+  assert.throws(() => starter({ add: 'kv', target: dir }), /NestJS code[\s\S]*rate-limit/);
+});
+
+test('small starters: every relative import resolves inside the template folder; mirrored copies equal the full starter', () => {
+  for (const [name, root] of [['lite', LITE], ['express-lite', EXPRESS_LITE]]) {
+    for (const f of rel(root, walk(root)).filter((x) => x.endsWith('.ts') && !x.startsWith('pieces/'))) {
+      for (const m of fs.readFileSync(path.join(root, f), 'utf8').matchAll(/from '(\.{1,2}\/[^']+)'/g)) {
+        const target = path.join(root, path.dirname(f), m[1]);
+        assert.ok(fs.existsSync(`${target}.ts`) || fs.existsSync(path.join(target, 'index.ts')), `${name}/${f} imports ${m[1]}, which is not in the template folder`);
+      }
+    }
+    for (const f of MIRRORED[name]) assert.equal(fs.readFileSync(path.join(root, f), 'utf8'), fs.readFileSync(path.join(STARTER, 'backend', f), 'utf8'), `${name}/${f} drifted from the full starter`);
+  }
+});
+
+// ---- Express full starter: the same API as the NestJS one
+
+test('express: the template folder is complete: clean, every logic file has a spec, every relative import resolves', () => {
+  const files = rel(EXPRESS, walk(EXPRESS));
+  for (const f of files) assert.doesNotMatch(f, /(^|\/)(node_modules|dist|coverage)\/|(^|\/)\.env$|package-lock\.json$|\.tsbuildinfo$/, `${f} must not be in the starter`);
+  const check = run(ROOT, path.join(EXPRESS, 'backend', 'scripts', 'check-specs.js'));
+  assert.equal(check.status, 0, check.stdout + check.stderr);
+  for (const f of files.filter((x) => x.endsWith('.ts'))) {
+    for (const m of fs.readFileSync(path.join(EXPRESS, f), 'utf8').matchAll(/(?:from|require\()\s*'(\.{1,2}\/[^']+)'/g)) {
+      const target = path.join(EXPRESS, path.dirname(f), m[1]);
+      assert.ok([target, `${target}.ts`, path.join(target, 'index.ts')].some((t) => fs.existsSync(t) && fs.statSync(t).isFile()), `express/${f} imports ${m[1]}, which is not in the template folder`);
+    }
+  }
+  const text = files.filter((f) => f.endsWith('.ts')).map((f) => fs.readFileSync(path.join(EXPRESS, f), 'utf8')).join('\n');
+  assert.doesNotMatch(text, /@nestjs|@Injectable|@Controller/, 'no NestJS code');
+});
+
+test('express: shared files are exact copies of the NestJS backend and of express-lite', () => {
+  assert.ok(EXPRESS_COPIES.nest.length && EXPRESS_COPIES.lite.length);
+  for (const [source, copy] of expressCopies()) {
+    assert.ok(fs.existsSync(copy), `${path.relative(ROOT, copy)} is missing: copy it from ${path.relative(ROOT, source)}`);
+    assert.doesNotMatch(fs.readFileSync(source, 'utf8'), /@nestjs/, `${path.relative(ROOT, source)} is shared with Express but uses NestJS`);
+    assert.equal(fs.readFileSync(copy, 'utf8'), fs.readFileSync(source, 'utf8'), `${path.relative(ROOT, copy)} drifted from ${path.relative(ROOT, source)}: copy it again`);
+  }
+});
+
+test('express: the same API as the NestJS starter: every route in openapi.json is mounted, and no other', () => {
+  const backend = path.join(EXPRESS, 'backend');
+  const app = fs.readFileSync(path.join(backend, 'src', 'app.ts'), 'utf8');
+  const mounted = [];
+  for (const [, prefix, fn] of app.matchAll(/app\.use\('(\/v1\/[\w-]+)', (\w+)\(/g)) {
+    const file = rel(backend, walk(path.join(backend, 'src', 'modules'))).find((f) => f.endsWith('.routes.ts') && fs.readFileSync(path.join(backend, f), 'utf8').includes(`function ${fn}(`));
+    assert.ok(file, `no routes file defines ${fn}`);
+    for (const [, method, sub] of fs.readFileSync(path.join(backend, file), 'utf8').matchAll(/router\.(get|post|patch|put|delete)\('([^']*)'/g)) {
+      mounted.push(`${method} ${(prefix + (sub === '/' ? '' : sub)).replace(/:(\w+)/g, '{$1}')}`);
+    }
+  }
+  const api = JSON.parse(fs.readFileSync(path.join(backend, 'openapi.json'), 'utf8'));
+  const described = Object.entries(api.paths).flatMap(([p, methods]) => Object.keys(methods).map((m) => `${m} ${p}`));
+  assert.deepEqual(mounted.sort(), described.sort());
+});
+
+test('express: a project has the full layout, Express backend, the shared frontend and Docker, settings documented', () => {
+  const dir = path.join(tmp(), 'Full Express');
+  const r = starter({ target: dir, express: true, 'with-frontend': true, 'no-kit': true });
+  assert.equal(r.name, 'full-express');
+  assert.match(r.kind, /Express 5, with frontend/);
+  const files = rel(dir, walk(dir));
+  for (const f of ['docker-compose.yml', 'scripts/setup.js', 'scripts/check.js', '.vscode/launch.json', 'backend/src/app.ts', 'backend/Dockerfile', 'backend/openapi.json', 'backend/src/common-libs/prisma/schema.prisma', 'backend/tests/e2e/concurrency.e2e-spec.ts', 'frontend/lib/api-client.ts']) assert.ok(files.includes(f), `${f} missing`);
+  assert.ok(!files.some((f) => /app\.module\.ts$|\.module\.ts$|nest-cli\.json$/.test(f)), 'no NestJS file');
+  const pkg = JSON.parse(fs.readFileSync(path.join(dir, 'backend', 'package.json'), 'utf8'));
+  assert.equal(pkg.name, 'full-express-backend');
+  assert.match(pkg.dependencies.express, /^\^5\./);
+  assert.ok(pkg.scripts.openapi, 'frontend api:check calls the backend openapi script');
+  assert.ok(!Object.keys({ ...pkg.dependencies, ...pkg.devDependencies }).some((d) => d.startsWith('@nestjs/') || d.startsWith('passport')));
+  for (const f of walk(dir)) assert.doesNotMatch(fs.readFileSync(f, 'utf8'), /__APP_NAME__/, f);
+  const ts = files.filter((f) => f.startsWith('backend/src/') && f.endsWith('.ts'));
+  for (const f of ts.filter((x) => !/constants\/index\.ts$|bootstrap\/main\.ts$/.test(x))) assert.doesNotMatch(fs.readFileSync(path.join(dir, f), 'utf8'), /process\.env/, `${f} reads process.env`);
+  const example = fs.readFileSync(path.join(dir, 'backend', '.env.example'), 'utf8');
+  for (const v of new Set([...fs.readFileSync(path.join(dir, 'backend/src/common-libs/constants/index.ts'), 'utf8').matchAll(/process\.env\.([A-Z_]+)/g)].map((m) => m[1]).filter((x) => x !== 'NODE_ENV'))) assert.match(example, new RegExp(`^${v}=`, 'm'), `${v} missing from .env.example`);
+  const readme = fs.readFileSync(path.join(dir, 'README.md'), 'utf8');
+  for (const word of ['Express 5', 'guard(UserRole.ADMIN)', 'limit(', 'idempotent(', '/v1/auth/sessions', 'auditCreate', 'openapi.json', 'GLOBAL_RATE_LIMIT_PER_MIN', 'TRUST_PROXY_HOPS', 'start:debug', 'x-request-id', 'API (breakpoints in backend/src)']) assert.ok(readme.includes(word), `README does not mention ${word}`);
+  assert.ok(JSON.parse(fs.readFileSync(path.join(dir, '.vscode', 'launch.json'), 'utf8')).configurations.some((c) => c.name === 'API (breakpoints in backend/src)'));
+});
+
+test('express: the CLI prints the full next steps; NestJS pieces are refused in it', () => {
+  const dir = path.join(tmp(), 'exp-full-kit');
+  const r = run(tmp(), path.join(ROOT, 'bin', 'agent-workflow-kit.js'), 'starter', dir, '--express', '--no-kit');
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /Express 5, backend only[\s\S]*npm run setup[\s\S]*9229[\s\S]*test:e2e/);
+  assert.throws(() => starter({ add: 'kv', target: dir }), /full starter project/);
 });

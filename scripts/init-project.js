@@ -269,10 +269,10 @@ function init(opts) {
   sources.push([path.join(KIT, 'scripts', 'lib', 'budget.js'), '.agents/tools/lib/budget.js']);
   sources.push([path.join(KIT, 'scripts', 'lib', 'presets.js'), '.agents/tools/lib/presets.js']);
   sources.push([path.join(KIT, 'scripts', 'lib', 'resources.js'), '.agents/tools/lib/resources.js']);
-  if (n.gitHooks) {
-    sources.push([path.join(KIT, 'scripts', 'git-guard.js'), '.agents/tools/git-guard.js']);
-    sources.push([path.join(KIT, 'scripts', 'lib', 'secrets.js'), '.agents/tools/lib/secrets.js']);
-  }
+  sources.push([path.join(KIT, 'scripts', 'agent-leftovers.js'), '.agents/tools/leftovers.js']);
+  sources.push([path.join(KIT, 'scripts', 'lib', 'leftovers.js'), '.agents/tools/lib/leftovers.js']);
+  sources.push([path.join(KIT, 'scripts', 'lib', 'secrets.js'), '.agents/tools/lib/secrets.js']);
+  if (n.gitHooks) sources.push([path.join(KIT, 'scripts', 'git-guard.js'), '.agents/tools/git-guard.js']);
 
   const COMPACT_POINTER = ['# Agent instructions', '', '`AGENTS.md` has the rules for this project.', '', '@AGENTS.md', ''].join('\n');
   const links = [];

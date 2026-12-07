@@ -6,7 +6,7 @@
  *
  * What it does, in order:
  *   1. Reads the PR diff from the GitHub API. The PR's code is never checked out or executed.
- *   2. Secret scan on the added lines (no model, no key needed).
+ *   2. Secret scan and leftovers (lib/leftovers.js) on the added lines (no model, no key needed).
  *   3. If review or security is on and a key is present: one request to the model with the diff.
  *      The model has no tools; its answer is parsed as data (scripts/lib/pr-review.js).
  *   4. Posts one review with inline comments, skipping findings a previous run already posted.
@@ -182,7 +182,7 @@ async function main() {
   let findings = [];
   let secrets = [];
 
-  if (cfg.secretScan) secrets = R.secretFindings(files);
+  if (cfg.secretScan) secrets = [...R.secretFindings(files), ...R.leftoverFindings(files)]; // no model needed for either
 
   if (cfg.review || cfg.security) {
     const rendered = R.renderDiff(files, cfg.maxDiffChars);
