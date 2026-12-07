@@ -4,7 +4,16 @@
     "/v1/auth/register": {
       "post": {
         "operationId": "AuthController_register",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "user-agent",
+            "required": true,
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -35,7 +44,16 @@
     "/v1/auth/login": {
       "post": {
         "operationId": "AuthController_signIn",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "user-agent",
+            "required": true,
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -133,6 +151,111 @@
                 }
               }
             }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        },
+        "tags": [
+          "Auth"
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/v1/auth/sessions": {
+      "get": {
+        "operationId": "AuthController_getSessions",
+        "summary": "",
+        "description": "The caller's signed-in devices, most recently used first.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SessionDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        },
+        "tags": [
+          "Auth"
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "delete": {
+        "operationId": "AuthController_revokeOtherSessions",
+        "summary": "",
+        "description": "Sign out every device except the one making this request.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevokedSessionsDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        },
+        "tags": [
+          "Auth"
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/v1/auth/sessions/{id}": {
+      "delete": {
+        "operationId": "AuthController_revokeSession",
+        "summary": "",
+        "description": "Sign out one device. Only the caller's own sessions can be named.",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
           },
           "401": {
             "description": "Unauthorized"
@@ -386,7 +509,7 @@
       "get": {
         "operationId": "HealthController_check",
         "summary": "",
-        "description": "Public, for load balancers and \"is it up?\" checks. A database failure answers 500.",
+        "description": "Readiness: \"can this copy serve requests?\". Public. A database failure answers 500, so a load\nbalancer stops sending traffic here until the database is back.",
         "parameters": [],
         "responses": {
           "200": {
@@ -395,6 +518,29 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/HealthDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Health"
+        ]
+      }
+    },
+    "/v1/health/live": {
+      "get": {
+        "operationId": "HealthController_live",
+        "summary": "",
+        "description": "Liveness: \"is the process running?\". Touches nothing else. Use it for \"restart me if I hang\":\na database outage must not make the platform restart a healthy API in a loop.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LiveDto"
                 }
               }
             }
@@ -468,6 +614,10 @@
           "name": {
             "type": "string"
           },
+          "isActive": {
+            "type": "boolean",
+            "description": "false = switched off by an admin: cannot sign in, and is signed out everywhere."
+          },
           "createdAt": {
             "format": "date-time",
             "type": "string"
@@ -482,6 +632,7 @@
           "id",
           "email",
           "name",
+          "isActive",
           "createdAt",
           "updatedAt"
         ]
@@ -536,6 +687,54 @@
         },
         "required": [
           "refreshToken"
+        ]
+      },
+      "SessionDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "userAgent": {
+            "type": "string",
+            "nullable": true
+          },
+          "ip": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "lastActiveAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "current": {
+            "type": "boolean",
+            "description": "true for the session that made this request."
+          }
+        },
+        "required": [
+          "id",
+          "userAgent",
+          "ip",
+          "createdAt",
+          "lastActiveAt",
+          "current"
+        ]
+      },
+      "RevokedSessionsDto": {
+        "type": "object",
+        "properties": {
+          "revoked": {
+            "type": "number",
+            "description": "How many other sessions were signed out."
+          }
+        },
+        "required": [
+          "revoked"
         ]
       },
       "UsersPageDto": {
@@ -594,10 +793,18 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 80
+          },
+          "isActive": {
+            "type": "boolean",
+            "description": "Admin only. false signs the user out on every device at once."
           }
         }
       },
       "HealthDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "LiveDto": {
         "type": "object",
         "properties": {}
       }

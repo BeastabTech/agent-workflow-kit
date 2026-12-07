@@ -14,6 +14,9 @@ export type RegisterRequest = Schemas['RegisterDto'];
 export type CreateUserRequest = Schemas['CreateUserDto'];
 export type UpdateUserRequest = Schemas['UpdateUserDto'];
 export type Health = Schemas['HealthDto'];
+/** One signed-in device of the current user. */
+export type Session = Schemas['SessionDto'];
+export type RevokedSessions = Schemas['RevokedSessionsDto'];
 
 export interface ListUsersParams {
   limit?: number;

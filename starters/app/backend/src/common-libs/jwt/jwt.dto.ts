@@ -5,10 +5,13 @@ export class JwtPayloadDto {
   sub!: string;
   email!: string;
   role!: UserRole;
+  /** Session id: which login this token belongs to. SessionGuard refuses the token once that session is signed out. */
+  sid!: string;
 }
 
-/** What the refresh token carries: only who it is for. `jti` makes every token different, even two issued in the same second. */
+/** What the refresh token carries: who it is for and which session it renews. `jti` makes every token different, even two issued in the same second. */
 export class RefreshTokenPayloadDto {
   sub!: string;
+  sid!: string;
   jti!: string;
 }

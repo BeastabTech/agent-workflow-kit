@@ -2,7 +2,7 @@
 // including both Lua scripts. It is skipped when no Redis is configured.
 import { randomUUID } from 'crypto';
 import { KvService } from 'common-libs/redis';
-import { fakeConfig } from 'common-libs/tests/fake-config';
+import { fakeConfig } from 'common-libs/constants/tests/fake-config';
 
 const url = process.env.REAL_REDIS_URL;
 const maybe = url ? describe : describe.skip;
@@ -25,6 +25,14 @@ maybe('KvService on Redis', () => {
     await kv.del(k);
     expect(await kv.get(k)).toBeNull();
     expect(await kv.ttlMs(k)).toBeNull();
+  });
+  it('delMany deletes several keys in one call and counts those that existed', async () => {
+    const [a, b, missing] = [key(), key(), key()];
+    await kv.set(a, '1', 5000);
+    await kv.set(b, '1', 5000);
+    expect(await kv.delMany([a, b, missing])).toBe(2);
+    expect(await kv.get(a)).toBeNull();
+    expect(await kv.get(b)).toBeNull();
   });
   it('setNx gives the key to exactly one of many callers at once', async () => {
     const k = key();

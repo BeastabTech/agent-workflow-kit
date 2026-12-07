@@ -74,6 +74,7 @@ After each slice report: what you added (files), the test output line, what is n
 - Anything that needs a new package, a new environment variable, or a change in `common-libs/`.
 - A test you want to change or remove to get green.
 - A requirement changed: say what it breaks and which tests change, before editing.
+- Heavy work: how big the input can be, whether the request may wait, what a bad row does, whether it must survive a restart.
 
 Decide the rest yourself and say what you chose.
 
@@ -86,11 +87,16 @@ Decide the rest yourself and say what you chose.
 - Every list: `clampLimit`, `decodeCursor`, `toPage` from `common-libs/utils/pagination` (see `UserService.getUsers`).
 - Create or pay routes: `@Idempotent()`. Routes that can be hammered: add a rule to `rateLimit` in constants and `@RateLimit('<rule>')`.
 - Calls to another service: one `CircuitBreaker` per dependency (`common-libs/utils/circuit-breaker`).
+- Who created and changed a row: a new business table has `createdAt`, `updatedAt`, `createdBy`, `updatedBy`; fill the last two with `auditCreate(user)` / `auditUpdate(user)` from `common-libs/audit` (`SYSTEM_ACTOR` in a seed or job). Never in a DTO.
+- A write that changes a user's role or `isActive`, or anything else that decides who may call: afterwards `sessionService.invalidateUser(userId)`, and `revokeAll(userId)` when they must be signed out. Cache key names only in `common-libs/session/cache-keys.ts`.
+- Code that runs on every request (guard, interceptor, middleware): no database call on the normal path, cache reads sent together, writes throttled, times in `constants` with an environment variable, a comment saying what one request costs and a spec that counts the calls. The rule and example are in the project's `README.md`, "What one request costs".
+- Two requests can change the same row (status, stock, balance, "only once"): read `backend/docs/CONCURRENCY.md` first, pick the first fix in its table that fits, and add a parallel case to `backend/tests/e2e/concurrency.e2e-spec.ts` that you have seen fail.
+- A big file, an import or export, a report, a long calculation: read `backend/docs/CPU_HEAVY.md` first. Stream files; move calculation over about 50 ms to a worker thread; ask before adding a parser or queue package.
 - Every answer has the same shape; return plain data from the handler and let the interceptor wrap it. Throw Nest exceptions (`NotFoundException`, ...) for errors.
 
 ## Rules
 
-- A spec for every file with logic, in the module's `tests/` folder. Write it before the code.
+- A spec for every file with logic, in the `tests/` folder next to that file (`modules/users/tests/`, `common-libs/redis/tests/`); `check:specs` fails otherwise. Write it before the code.
 - Every query limited to what the caller may see.
 - Comments say why. Keep each file small enough to read in one go.
 - The first admin comes from a migration; `DEV_MASTER_PASSWORD` works only outside production. Tell the user to change the admin password and never to set that variable on a server.

@@ -7,6 +7,8 @@
  * It is a function, not an object, so tests can set the environment first.
  */
 const list = (value?: string) => (value ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+/** A time given in seconds in the environment, as milliseconds. Empty or not set: the default. */
+export const secondsToMs = (value: string | undefined, defaultSec: number) => (Number(value) > 0 ? Number(value) : defaultSec) * 1000;
 
 export default () => ({
   app: {
@@ -31,6 +33,12 @@ export default () => ({
     // CHANGE ITS PASSWORD before real use: the app warns at every start while it is still the default.
     seedAdminEmail: 'admin@example.com',
     seedAdminPassword: 'Password123!',
+  },
+  session: {
+    maxPerUser: 10, // signing in on an 11th device signs out the one unused for longest
+    // How long "this session is open, this user has this role" is answered from the cache.
+    // Longer = fewer database reads. Shorter = a change made by another API copy without Redis is seen sooner.
+    cacheTtlMs: secondsToMs(process.env.SESSION_CACHE_TTL_SEC, 60),
   },
   redis: {
     url: process.env.REDIS_URL || '', // empty = no Redis, counters are kept in memory

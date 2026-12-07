@@ -38,8 +38,8 @@ const LITE_SHARED = [
   'src/common-libs/swagger/index.ts', 'src/common-libs/swagger/swagger.service.ts',
   'src/common-libs/validation/index.ts', 'src/common-libs/validation/validationPipe.ts',
   'src/common-libs/utils/circuit-breaker.ts', 'src/common-libs/utils/pagination.ts',
-  'src/common-libs/tests/fake-config.ts', 'src/common-libs/tests/response.interceptor.spec.ts',
-  'src/common-libs/tests/circuit-breaker.spec.ts', 'src/common-libs/tests/pagination.spec.ts',
+  'src/common-libs/constants/tests/fake-config.ts', 'src/common-libs/api-response/tests/response.interceptor.spec.ts',
+  'src/common-libs/utils/tests/circuit-breaker.spec.ts', 'src/common-libs/utils/tests/pagination.spec.ts',
 ];
 
 const C = 'src/common-libs/';
@@ -48,7 +48,7 @@ const PIECES = {
   kv: {
     what: 'KvService (key-value store with expiry; Redis, or memory when REDIS_URL is empty) and @RateLimit',
     from: FULL_BACKEND,
-    files: ['index.ts', 'kv.service.ts', 'rate-limit.decorator.ts', 'rate-limiter.guard.ts', 'redis.module.ts'].map((f) => `${C}redis/${f}`).concat([`${C}tests/kv.service.spec.ts`, `${C}tests/rate-limiter.guard.spec.ts`]),
+    files: ['index.ts', 'kv.service.ts', 'rate-limit.decorator.ts', 'rate-limiter.guard.ts', 'redis.module.ts'].map((f) => `${C}redis/${f}`).concat([`${C}redis/tests/kv.service.spec.ts`, `${C}redis/tests/rate-limiter.guard.spec.ts`]),
     dependencies: { ioredis: '^5.4.1' },
     steps: [
       "app.module.ts: import { RateLimiterGuard, RedisModule } from 'common-libs/redis'; add RedisModule to imports.",
@@ -60,7 +60,7 @@ const PIECES = {
     what: '@Idempotent(): a repeated request with the same Idempotency-Key returns the first answer',
     needs: ['kv'],
     from: FULL_BACKEND,
-    files: ['index.ts', 'idempotency.interceptor.ts', 'idempotent.decorator.ts'].map((f) => `${C}idempotency/${f}`).concat([`${C}tests/idempotency.interceptor.spec.ts`]),
+    files: ['index.ts', 'idempotency.interceptor.ts', 'idempotent.decorator.ts'].map((f) => `${C}idempotency/${f}`).concat([`${C}idempotency/tests/idempotency.interceptor.spec.ts`]),
     steps: [
       "Needs RedisModule in app.module.ts (see the kv steps).",
       "Use it: import { Idempotent } from 'common-libs/idempotency'; put @Idempotent() on a route that creates or changes something. Clients send the header Idempotency-Key: <fresh uuid per action>.",
@@ -70,7 +70,7 @@ const PIECES = {
   'auth-header': {
     what: 'HeaderAuthGuard, @Public(), @User(): the caller is taken from the x-user-id header (a stand-in for real login)',
     from: path.join(LITE, 'pieces', 'auth-header'),
-    files: ['index.ts', 'header-auth.guard.ts', 'public.decorator.ts', 'user.decorator.ts', 'user.entity.ts'].map((f) => `${C}auth/${f}`).concat([`${C}tests/header-auth.guard.spec.ts`]),
+    files: ['index.ts', 'header-auth.guard.ts', 'public.decorator.ts', 'user.decorator.ts', 'user.entity.ts'].map((f) => `${C}auth/${f}`).concat([`${C}auth/tests/header-auth.guard.spec.ts`]),
     steps: [
       "app.module.ts: import { HeaderAuthGuard } from 'common-libs/auth'; add FIRST in providers: { provide: APP_GUARD, useClass: HeaderAuthGuard }.",
       "modules/health/health.controller.ts: add @Public() to check() (import { Public } from 'common-libs/auth'), or health needs the header too.",

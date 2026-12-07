@@ -5,7 +5,7 @@ import { getRefreshToken, getToken, setTokens } from '@/lib/token';
 type Answer = { status: number; body: unknown };
 const ok = (data: unknown, status = 200): Answer => ({ status, body: { statusCode: status, status: 'success', message: 'Success', data } });
 const fail = (status: number, message: string, data: unknown = null): Answer => ({ status, body: { statusCode: status, status: 'fail', message, data } });
-const user = { id: 'u1', email: 'a@example.org', name: 'A', role: 'USER', createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z' };
+const user = { id: 'u1', email: 'a@example.org', name: 'A', role: 'USER', isActive: true, createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z' };
 
 // A fake network: records every request and answers what `route` says, in the backend's shape.
 function clientWith(route: (config: InternalAxiosRequestConfig, call: number) => Answer) {
@@ -96,6 +96,31 @@ describe('ApiClient', () => {
     expect(requests).toHaveLength(1);
     expect(getToken()).toBeNull();
     expect(onUnauthorized).toHaveBeenCalledTimes(1);
+  });
+  it('a login ended on the server (signed out elsewhere, account switched off) ends it here too, with no refresh attempt', async () => {
+    setTokens({ accessToken: 'tok', refreshToken: 'ref' });
+    const { client, requests, onUnauthorized } = clientWith(() => fail(401, 'Session ended. Sign in again.'));
+    await expect(client.listUsers()).rejects.toMatchObject({ statusCode: 401, message: 'Session ended. Sign in again.' });
+    expect(requests.map((r) => r.url)).toEqual(['/users']); // refreshing would be pointless: that session is gone
+    expect(getToken()).toBeNull();
+    expect(getRefreshToken()).toBeNull();
+    expect(onUnauthorized).toHaveBeenCalledTimes(1);
+  });
+  it('several requests refused together end the session once each, and none of them starts a refresh', async () => {
+    setTokens({ accessToken: 'tok', refreshToken: 'ref' });
+    const { client, requests } = clientWith(() => fail(401, 'Session ended. Sign in again.'));
+    const results = await Promise.allSettled([client.me(), client.listUsers(), client.health()]);
+    expect(results.every((r) => r.status === 'rejected')).toBe(true);
+    expect(requests.some((r) => r.url === '/auth/refresh-token')).toBe(false);
+    expect(getToken()).toBeNull();
+  });
+  it('sessions: list, sign out one device, sign out all others', async () => {
+    const session = { id: 's1', userAgent: 'Firefox', ip: '127.0.0.1', createdAt: '2026-01-01T00:00:00.000Z', lastActiveAt: '2026-01-01T00:00:00.000Z', current: true };
+    const { client, requests } = clientWith((config) => (config.method === 'get' ? ok([session]) : config.url === '/auth/sessions' ? ok({ revoked: 2 }) : ok(null)));
+    expect(await client.listSessions()).toEqual([session]);
+    await client.revokeSession('s2');
+    expect(await client.revokeOtherSessions()).toEqual({ revoked: 2 });
+    expect(requests.map((r) => `${r.method} ${r.url}`)).toEqual(['get /auth/sessions', 'delete /auth/sessions/s2', 'delete /auth/sessions']);
   });
   it('gives a readable error when the server cannot be reached', async () => {
     const adapter: AxiosAdapter = async () => {

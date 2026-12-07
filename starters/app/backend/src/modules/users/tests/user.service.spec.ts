@@ -1,16 +1,18 @@
 import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { UserEntity } from 'common-libs/jwt';
 import { PrismaService } from 'common-libs/prisma';
+import { SessionService } from 'common-libs/session';
 import { UserRole } from 'common-libs/user-roles';
 import { UserService } from '../user.service';
 
-const row = (n: number, extra = {}) => ({ id: `id${n}`, email: `u${n}@example.org`, name: `U${n}`, role: UserRole.USER, passwordHash: 'h', refreshTokenHash: 'r', createdAt: new Date(2026, 0, n), updatedAt: new Date(2026, 0, n), ...extra });
-const admin: UserEntity = { userId: 'admin1', email: 'admin@example.org', roles: [UserRole.ADMIN] };
-const plain: UserEntity = { userId: 'id1', email: 'u1@example.org', roles: [UserRole.USER] };
+const row = (n: number, extra = {}) => ({ id: `id${n}`, email: `u${n}@example.org`, name: `U${n}`, role: UserRole.USER, passwordHash: 'h', isActive: true, createdBy: 'system', updatedBy: 'system', createdAt: new Date(2026, 0, n), updatedAt: new Date(2026, 0, n), ...extra });
+const admin: UserEntity = { userId: 'admin1', email: 'admin@example.org', roles: [UserRole.ADMIN], sessionId: 's-admin' };
+const plain: UserEntity = { userId: 'id1', email: 'u1@example.org', roles: [UserRole.USER], sessionId: 's-plain' };
 
 function setup() {
   const user = { findMany: jest.fn(), findUnique: jest.fn(), create: jest.fn(), update: jest.fn(), delete: jest.fn() };
-  return { service: new UserService({ user } as unknown as PrismaService), user };
+  const sessions = { invalidateUser: jest.fn(async () => undefined), revokeAll: jest.fn(async () => 0) };
+  return { service: new UserService({ user } as unknown as PrismaService, sessions as unknown as SessionService), user, sessions };
 }
 
 describe('UserService', () => {
@@ -44,7 +46,7 @@ describe('UserService', () => {
   it('createUser: hashes the password, lower-cases the email, defaults to USER', async () => {
     const { service, user } = setup();
     user.create.mockImplementation(async ({ data }) => row(9, data));
-    await service.createUser({ email: 'New@Example.org', password: 'password1', name: 'New' });
+    await service.createUser(admin, { email: 'New@Example.org', password: 'password1', name: 'New' });
     const saved = user.create.mock.calls[0][0].data;
     expect(saved).toMatchObject({ email: 'new@example.org', role: 'USER' });
     expect(saved.passwordHash).not.toBe('password1');
@@ -68,5 +70,64 @@ describe('UserService', () => {
     const { service, user } = setup();
     await expect(service.removeUser(admin, 'admin1')).rejects.toBeInstanceOf(BadRequestException);
     expect(user.delete).not.toHaveBeenCalled();
+  });
+  it('removeUser: signs the user out everywhere and drops their cache', async () => {
+    const { service, user, sessions } = setup();
+    user.delete.mockResolvedValue(row(2));
+    await service.removeUser(admin, 'id2');
+    expect(sessions.revokeAll).toHaveBeenCalledWith('id2');
+    expect(sessions.invalidateUser).toHaveBeenCalledWith('id2');
+  });
+
+  describe('audit fields', () => {
+    it('create: createdBy and updatedBy are the signed-in admin', async () => {
+      const { service, user } = setup();
+      user.create.mockImplementation(async ({ data }) => row(9, data));
+      await service.createUser(admin, { email: 'new@example.org', password: 'password1', name: 'New' });
+      expect(user.create.mock.calls[0][0].data).toMatchObject({ createdBy: 'admin@example.org', updatedBy: 'admin@example.org' });
+    });
+    it('update: updatedBy is who made the change; createdBy is not written, so it keeps its value', async () => {
+      const { service, user } = setup();
+      user.findUnique.mockResolvedValue(row(1));
+      user.update.mockResolvedValue(row(1));
+      await service.updateUser(plain, 'id1', { name: 'New' });
+      const data = user.update.mock.calls[0][0].data;
+      expect(data.updatedBy).toBe('u1@example.org');
+      expect(data).not.toHaveProperty('createdBy');
+    });
+  });
+
+  describe('role and isActive changes reach signed-in devices at once', () => {
+    it('role change: the cached role of that user is dropped; their sessions stay', async () => {
+      const { service, user, sessions } = setup();
+      user.findUnique.mockResolvedValue(row(2));
+      user.update.mockResolvedValue(row(2, { role: UserRole.ADMIN }));
+      await service.updateUser(admin, 'id2', { role: UserRole.ADMIN });
+      expect(sessions.invalidateUser).toHaveBeenCalledWith('id2');
+      expect(sessions.revokeAll).not.toHaveBeenCalled();
+    });
+    it('deactivate: cache dropped and every session ended', async () => {
+      const { service, user, sessions } = setup();
+      user.findUnique.mockResolvedValue(row(2));
+      user.update.mockResolvedValue(row(2, { isActive: false }));
+      expect((await service.updateUser(admin, 'id2', { isActive: false })).isActive).toBe(false);
+      expect(sessions.invalidateUser).toHaveBeenCalledWith('id2');
+      expect(sessions.revokeAll).toHaveBeenCalledWith('id2');
+    });
+    it('a rename touches no cache and no session', async () => {
+      const { service, user, sessions } = setup();
+      user.findUnique.mockResolvedValue(row(1));
+      user.update.mockResolvedValue(row(1, { name: 'New' }));
+      await service.updateUser(plain, 'id1', { name: 'New' });
+      expect(sessions.invalidateUser).not.toHaveBeenCalled();
+      expect(sessions.revokeAll).not.toHaveBeenCalled();
+    });
+    it('only an admin may switch an account off, and not their own', async () => {
+      const { service, user } = setup();
+      user.findUnique.mockResolvedValue(row(1));
+      await expect(service.updateUser(plain, 'id1', { isActive: false })).rejects.toBeInstanceOf(ForbiddenException);
+      await expect(service.updateUser(admin, 'admin1', { isActive: false })).rejects.toBeInstanceOf(BadRequestException);
+      expect(user.update).not.toHaveBeenCalled();
+    });
   });
 });

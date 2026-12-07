@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import UsersPage from '@/app/dashboard/users/page';
 import type { User } from '@/lib/types/api';
 
-const row = (n: number, role: User['role'] = 'USER'): User => ({ id: `id${n}`, email: `u${n}@example.org`, name: `User ${n}`, role, createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z' });
+const row = (n: number, role: User['role'] = 'USER'): User => ({ id: `id${n}`, email: `u${n}@example.org`, name: `User ${n}`, role, isActive: true, createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z' });
 
 const api = vi.hoisted(() => ({ listUsers: vi.fn(), createUser: vi.fn(), updateUser: vi.fn(), deleteUser: vi.fn() }));
 vi.mock('@/lib/api-client', async (original) => ({ ...(await original<typeof import('@/lib/api-client')>()), apiClient: api }));

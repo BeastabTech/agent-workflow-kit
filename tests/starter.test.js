@@ -95,6 +95,45 @@ test('starter template: clean, complete and self-consistent', () => {
   for (const route of Object.keys(api.paths)) assert.ok(generated.includes(`"${route}"`), `frontend types lack ${route}`);
 });
 
+test('starter and lite: a spec sits in the tests folder next to the file it tests', () => {
+  for (const root of [STARTER, path.resolve(STARTER, '..', 'lite')]) {
+    for (const spec of rel(root, walk(root)).filter((f) => f.endsWith('.spec.ts') && f.includes('src/'))) {
+      const source = path.join(root, path.dirname(path.dirname(spec)), path.basename(spec, '.spec.ts') + '.ts');
+      assert.equal(path.basename(path.dirname(spec)), 'tests', `${spec} is not in a tests folder`);
+      assert.ok(fs.existsSync(source) || fs.existsSync(path.join(path.dirname(source), 'index.ts')), `${spec}: nothing named ${path.basename(source)} next to its tests folder`);
+    }
+  }
+});
+
+test('starter: sessions, audit fields and the two guides ship, and the README names them', () => {
+  const files = rel(STARTER, walk(STARTER));
+  for (const f of [
+    'backend/src/common-libs/session/session.service.ts', 'backend/src/common-libs/session/session.guard.ts', 'backend/src/common-libs/session/cache-keys.ts',
+    'backend/src/common-libs/audit/audit.ts', 'backend/tests/e2e/concurrency.e2e-spec.ts', 'backend/docs/CONCURRENCY.md', 'backend/docs/CPU_HEAVY.md',
+  ]) assert.ok(files.includes(f), `${f} is missing from the starter`);
+  const read = (f) => fs.readFileSync(path.join(STARTER, f), 'utf8');
+  // the schema and the migrations must describe the same tables: a project is created from the migrations
+  const schema = read('backend/src/common-libs/prisma/schema.prisma');
+  const migrations = files.filter((f) => f.endsWith('migration.sql')).map(read).join('\n');
+  assert.match(schema, /model Session \{/);
+  assert.match(migrations, /CREATE TABLE "Session"/);
+  for (const column of ['isActive', 'createdBy', 'updatedBy']) {
+    assert.match(schema, new RegExp(`\\b${column}\\b`), `schema lacks ${column}`);
+    assert.match(migrations, new RegExp(`"${column}"`), `no migration adds ${column}`);
+  }
+  assert.doesNotMatch(schema.slice(schema.indexOf('model User'), schema.indexOf('model Session')), /refreshTokenHash/, 'the refresh token hash lives on the session row');
+  // the session check sits between "valid token" and "allowed role"
+  const order = [...read('backend/src/app.module.ts').matchAll(/APP_GUARD, useClass: (\w+)/g)].map((m) => m[1]);
+  assert.deepEqual(order, ['JwtAuthGuard', 'SessionGuard', 'RolesGuard', 'RateLimiterGuard']);
+  // audit values come from the signed-in user only: no DTO may accept them
+  for (const f of files.filter((x) => /dto\.ts$/.test(x))) assert.doesNotMatch(read(f), /createdBy|updatedBy/, `${f} must not carry audit fields`);
+  const readme = read('README.md');
+  for (const word of ['SessionGuard', '/v1/auth/sessions', 'auditCreate', 'backend/docs/CONCURRENCY.md', 'backend/docs/CPU_HEAVY.md', '/health/live']) assert.ok(readme.includes(word), `README does not mention ${word}`);
+  // the guides point at code that exists
+  const guides = read('backend/docs/CONCURRENCY.md') + read('backend/docs/CPU_HEAVY.md');
+  for (const m of guides.matchAll(/`((?:tests|src)\/[\w./-]+\.ts)`/g)) assert.ok(files.includes(`backend/${m[1]}`), `a guide names ${m[1]}, which does not exist`);
+});
+
 test('starter and its skill say nothing about how or why someone might be assessed', () => {
   const banned = /interview|live[- ]coding|whiteboard/i;
   for (const f of [...walk(STARTER), ...walk(LITE), path.join(ROOT, 'skills', 'backend-starter', 'SKILL.md'), path.join(ROOT, 'scripts', 'starter-project.js')]) {
@@ -161,6 +200,17 @@ test('add: copies a piece with what it needs, adds its dependency, prints the wi
   assert.ok(fs.existsSync(path.join(dir, 'src/common-libs/auth/header-auth.guard.ts')));
   fs.writeFileSync(path.join(dir, 'src/common-libs/redis/kv.service.ts'), fs.readFileSync(path.join(STARTER, 'backend/src/common-libs/redis/kv.service.ts')));
   assert.equal(specCheck(dir).status, 0, 'every added file with logic came with its spec');
+});
+
+test('add: a piece copies every file its index.ts exports, so it compiles in a lite project', () => {
+  for (const [name, piece] of Object.entries(PIECES)) {
+    for (const index of piece.files.filter((f) => f.endsWith('/index.ts'))) {
+      const dir = path.posix.dirname(index);
+      for (const m of fs.readFileSync(path.join(piece.from, index), 'utf8').matchAll(/from '\.\/([\w.-]+)'/g)) {
+        assert.ok(piece.files.includes(`${dir}/${m[1]}.ts`), `${name}: ${index} exports ./${m[1]} but the piece does not copy it`);
+      }
+    }
+  }
 });
 
 test('add: says what exists for an unknown piece, and refuses a folder that is not a lite project', () => {

@@ -1,6 +1,6 @@
 import axios, { type AxiosAdapter, type AxiosInstance, type AxiosRequestConfig } from 'axios';
 import { clearTokens, getRefreshToken, getToken, setTokens } from './token';
-import type { ApiResponse, AuthResponse, CreateUserRequest, Health, ListUsersParams, RegisterRequest, SignInRequest, UpdateUserRequest, User, UsersPage } from './types/api';
+import type { ApiResponse, AuthResponse, CreateUserRequest, Health, ListUsersParams, RegisterRequest, RevokedSessions, Session, SignInRequest, UpdateUserRequest, User, UsersPage } from './types/api';
 
 /** What every failed call throws. `message` is safe to show to the user; `errors` lists field problems of a 400. */
 export class ApiError extends Error {
@@ -46,8 +46,15 @@ export class ApiClient {
   // ---- auth
   login = (body: SignInRequest) => this.request<AuthResponse>({ method: 'post', url: '/auth/login', data: body });
   register = (body: RegisterRequest) => this.request<AuthResponse>({ method: 'post', url: '/auth/register', data: body });
+  /** Ends this device's login only. */
   logout = () => this.request<null>({ method: 'post', url: '/auth/logout' });
   me = () => this.request<User>({ method: 'get', url: '/auth/me' });
+
+  // ---- sessions: the devices this user is signed in on
+  listSessions = () => this.request<Session[]>({ method: 'get', url: '/auth/sessions' });
+  revokeSession = (id: string) => this.request<null>({ method: 'delete', url: `/auth/sessions/${id}` });
+  /** Signs out every device except this one. */
+  revokeOtherSessions = () => this.request<RevokedSessions>({ method: 'delete', url: '/auth/sessions' });
 
   // ---- users
   listUsers = (params: ListUsersParams = {}) => this.request<UsersPage>({ method: 'get', url: '/users', params });
@@ -69,7 +76,9 @@ export class ApiClient {
       ({ status, body } = await this.send<T>(config));
     }
     if (status === 401) {
-      clearTokens(); // missing, invalid, or expired and not refreshable: the session is over
+      // Missing or invalid token, a refresh that was refused, or a login that was ended on the
+      // server (signed out from another device, account switched off): the session is over.
+      clearTokens();
       this.onUnauthorized?.();
     }
     if (!body || body.status !== 'success') {

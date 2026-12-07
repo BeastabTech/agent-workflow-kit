@@ -1,5 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsEmail, IsEnum, IsInt, IsOptional, IsString, Length, Max, MaxLength, Min, MinLength } from 'class-validator';
+import { Transform } from 'class-transformer';
+import { IsBoolean, IsEmail, IsEnum, IsInt, IsOptional, IsString, Length, Max, MaxLength, Min, MinLength } from 'class-validator';
 import constants from 'common-libs/constants';
 import { UserRole } from 'common-libs/user-roles';
 
@@ -16,6 +17,8 @@ export class UserDto {
   name!: string;
   @ApiProperty(roleDoc)
   role!: UserRole;
+  /** false = switched off by an admin: cannot sign in, and is signed out everywhere. */
+  isActive!: boolean;
   createdAt!: Date;
   updatedAt!: Date;
 }
@@ -55,6 +58,14 @@ export class UpdateUserDto {
   @IsOptional()
   @IsEnum(UserRole)
   role?: UserRole;
+
+  /** Admin only. false signs the user out on every device at once. */
+  @IsOptional()
+  // Validate exactly what was sent. The pipe's implicit conversion would turn any text, even
+  // "false", into true before the check below sees it.
+  @Transform(({ obj }) => obj.isActive)
+  @IsBoolean()
+  isActive?: boolean;
 }
 
 export class ListUsersQueryDto {

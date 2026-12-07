@@ -2,8 +2,10 @@ import { ConflictException, Injectable, Logger, NotFoundException, OnApplication
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { User } from '@prisma/client';
-import { JwtPayloadDto, RefreshTokenPayloadDto } from 'common-libs/jwt';
+import { auditCreate } from 'common-libs/audit';
+import { JwtPayloadDto, RefreshTokenPayloadDto, UserEntity } from 'common-libs/jwt';
 import { PrismaService } from 'common-libs/prisma';
+import { SessionMetaDto, SessionService } from 'common-libs/session';
 import { UserRole } from 'common-libs/user-roles';
 import { hashPassword, verifyPassword } from 'common-libs/utils/password';
 import { createHash, randomUUID } from 'crypto';
@@ -19,7 +21,12 @@ const sha256 = (value: string) => createHash('sha256').update(value).digest('hex
 export class AuthService implements OnApplicationBootstrap {
   private readonly logger = new Logger(AuthService.name);
 
-  constructor(private readonly prisma: PrismaService, private readonly jwtService: JwtService, private readonly config: ConfigService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly jwtService: JwtService,
+    private readonly config: ConfigService,
+    private readonly sessionService: SessionService,
+  ) {}
 
   /** At start: say so, loudly, while the admin created by the migration still has the published default password. */
   async onApplicationBootstrap(): Promise<void> {
@@ -34,27 +41,31 @@ export class AuthService implements OnApplicationBootstrap {
   }
 
   /** Anyone may register; a new account is always a plain USER. Admins are made by an admin. */
-  async register(dto: RegisterDto): Promise<AuthResponseDto> {
+  async register(dto: RegisterDto, meta: SessionMetaDto = {}): Promise<AuthResponseDto> {
     const email = dto.email.toLowerCase();
     if (await this.prisma.user.findUnique({ where: { email } })) throw new ConflictException('This email is already registered');
     const user = await this.prisma.user.create({
-      data: { email, name: dto.name, role: UserRole.USER, passwordHash: await hashPassword(dto.password) },
+      // Nobody is signed in yet: the new user is the one who created the row.
+      data: { email, name: dto.name, role: UserRole.USER, passwordHash: await hashPassword(dto.password), ...auditCreate({ email }) },
     });
-    return this.issueTokens(user);
+    return this.openSession(user, meta);
   }
 
-  async signIn(dto: SignInDto): Promise<AuthResponseDto> {
+  /** Every login is its own session: signing in on a second device does not sign the first one out. */
+  async signIn(dto: SignInDto, meta: SessionMetaDto = {}): Promise<AuthResponseDto> {
     const user = await this.prisma.user.findUnique({ where: { email: dto.email.toLowerCase() } });
     // One message for "no such email" and "wrong password": a different message would tell an
     // attacker which emails have accounts.
     if (!user || !(this.isDevMasterPassword(dto.password) || (await verifyPassword(dto.password, user.passwordHash)))) throw new UnauthorizedException('Wrong email or password');
-    return this.issueTokens(user);
+    // Said only to someone who gave the right password, so it reveals nothing to a stranger.
+    if (!user.isActive) throw new UnauthorizedException('This account is deactivated');
+    return this.openSession(user, meta);
   }
 
   /**
-   * Trade a refresh token for a new pair ("rotation"). Each refresh token works once: the user row
-   * keeps the hash of the newest one only. If an older one shows up, it was copied or stolen, so
-   * the user is signed out everywhere and must log in again.
+   * Trade a refresh token for a new pair ("rotation"). Each refresh token works once: the session
+   * row keeps the hash of the newest one only. If an older one shows up, it was copied or stolen,
+   * so the user is signed out on every device and must log in again.
    */
   async refreshToken(dto: RefreshTokenDto): Promise<AuthResponseDto> {
     const invalid = new UnauthorizedException('Invalid refresh token. Sign in again.');
@@ -65,17 +76,18 @@ export class AuthService implements OnApplicationBootstrap {
       throw invalid; // wrong signature, expired, or not a token at all
     }
     const user = await this.prisma.user.findUnique({ where: { id: payload.sub } });
-    if (!user?.refreshTokenHash) throw invalid; // deleted, or signed out
-    if (user.refreshTokenHash !== sha256(dto.refreshToken)) {
-      await this.prisma.user.update({ where: { id: user.id }, data: { refreshTokenHash: null } });
-      throw invalid;
-    }
-    return this.issueTokens(user);
+    if (!user?.isActive || !payload.sid) throw invalid; // deleted, deactivated, or a token from before sessions existed
+    const tokens = await this.signTokens(user, payload.sid);
+    // The check "is this still the newest token?" and the write of the new hash are one database
+    // statement. Two requests with the same token at the same moment: one wins, the other is a reuse.
+    if (await this.sessionService.rotate(payload.sid, sha256(dto.refreshToken), sha256(tokens.refreshToken))) return { ...tokens, user: toUserDto(user) };
+    if (await this.sessionService.isActive(user.id, payload.sid)) await this.sessionService.revokeAll(user.id); // open session, old token: reuse
+    throw invalid;
   }
 
-  /** The access token stays valid until it expires (minutes); the refresh token stops working now. */
-  async logout(userId: string): Promise<void> {
-    await this.prisma.user.updateMany({ where: { id: userId }, data: { refreshTokenHash: null } });
+  /** Ends this login only. Its access token is refused from the next request on; other devices stay signed in. */
+  async logout(user: UserEntity): Promise<void> {
+    await this.sessionService.revoke(user.userId, user.sessionId);
   }
 
   async getLoggedInUser(userId: string): Promise<UserDto> {
@@ -90,15 +102,21 @@ export class AuthService implements OnApplicationBootstrap {
     return this.config.get<string>('app.env') !== 'production' && Boolean(master) && password === master;
   }
 
-  private async issueTokens(user: User): Promise<AuthResponseDto> {
-    const accessPayload: JwtPayloadDto = { sub: user.id, email: user.email, role: user.role };
-    const refreshPayload: RefreshTokenPayloadDto = { sub: user.id, jti: randomUUID() };
+  private async openSession(user: User, meta: SessionMetaDto): Promise<AuthResponseDto> {
+    const sessionId = randomUUID(); // made here, not by the database, because the tokens must carry it
+    const tokens = await this.signTokens(user, sessionId);
+    await this.sessionService.create({ id: sessionId, userId: user.id, refreshTokenHash: sha256(tokens.refreshToken) }, meta);
+    return { ...tokens, user: toUserDto(user) };
+  }
+
+  private async signTokens(user: User, sessionId: string): Promise<{ accessToken: string; refreshToken: string }> {
+    const accessPayload: JwtPayloadDto = { sub: user.id, email: user.email, role: user.role, sid: sessionId };
+    const refreshPayload: RefreshTokenPayloadDto = { sub: user.id, sid: sessionId, jti: randomUUID() };
     const accessToken = await this.jwtService.signAsync(accessPayload); // secret and expiry: JwtModule in auth.module.ts
     const refreshToken = await this.jwtService.signAsync(refreshPayload, {
       secret: this.config.get<string>('jwt.refreshTokenSecret'),
       expiresIn: this.config.get<string>('jwt.refreshTokenExpiry'),
     });
-    await this.prisma.user.update({ where: { id: user.id }, data: { refreshTokenHash: sha256(refreshToken) } });
-    return { accessToken, refreshToken, user: toUserDto(user) };
+    return { accessToken, refreshToken };
   }
 }

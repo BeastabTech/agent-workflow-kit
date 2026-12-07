@@ -36,20 +36,23 @@ backend/src/
     validation/                 validation pipe; environment check at boot
     api-response/               response shape, response interceptor, the one error filter
     jwt/                        JwtStrategy, JwtAuthGuard, @Auth(), @Public(), @User(), UserEntity
+    session/                    SessionService (signed-in devices, "is this login still open?"), SessionGuard, cache-keys
+    audit/                      auditCreate / auditUpdate: who created and last changed a row
     user-roles/                 UserRole, @UserRoles(), RolesGuard
     prisma/                     PrismaService, schema.prisma, migrations/, seed.ts
     redis/                      KvService (Redis with in-memory fallback), @RateLimit, RateLimiterGuard
     idempotency/                @Idempotent() and its interceptor
     swagger/, cors/             API docs and allowed origins
     utils/                      password hashing, cursor pagination
-    tests/                      specs for everything in common-libs
+    <area>/tests/               the specs of that area (session/tests/, redis/tests/, ...)
   modules/
-    authentication/             register, login, refresh-token, logout, me
-    users/                      admin CRUD on users; a user reads and renames themselves
-    health/
+    authentication/             register, login, refresh-token, logout, me, sessions
+    users/                      admin CRUD on users, switch an account off; a user reads and renames themselves
+    health/                     /health (ready: database answers) and /health/live (process runs)
     <name>/dto/                 request and response shapes
     <name>/tests/               one spec per file with logic
-backend/tests/e2e/              end-to-end tests
+backend/tests/e2e/              end-to-end tests; concurrency.e2e-spec.ts sends many requests at once
+backend/docs/                   CONCURRENCY.md, CPU_HEAVY.md: read before building what they cover
 ```
 
 ## Frontend (only when the project has a `frontend/` folder)
@@ -92,13 +95,50 @@ Errors too, with `"status": "fail"`. Validation errors are 400 with the list in 
 @Get('me')      @Auth()                  // any signed-in user
 @Get('')        @Auth(UserRole.ADMIN)    // only admins
 @Post('login')  @Public()                // no token needed
-getUser(@User() user: UserEntity)        // the caller: { userId, email, roles }
+getUser(@User() user: UserEntity)        // the caller: { userId, email, roles, sessionId }
 getUser(@User('userId') id: string)      // one field of it
 ```
 
-Every route needs a token unless it has `@Public()`: `JwtAuthGuard` and `RolesGuard` are global.
+Every route needs a token unless it has `@Public()`. Four global guards run in this order: `JwtAuthGuard` (is the token valid), `SessionGuard` (is that login still open, and what is the user's role now), `RolesGuard`, `RateLimiterGuard`.
 
-**Tokens.** Login returns `accessToken` (15 minutes, sent as `Authorization: Bearer ...`) and `refreshToken` (7 days). When the API answers 401 `TokenExpiredError`, send the refresh token to `POST /v1/auth/refresh-token` for a new pair. Each refresh token works once; using an old one signs the user out. Only its hash is stored, on the user row, so one user has one session.
+**Tokens.** Login returns `accessToken` (15 minutes, sent as `Authorization: Bearer ...`) and `refreshToken` (7 days). When the API answers 401 `TokenExpiredError`, send the refresh token to `POST /v1/auth/refresh-token` for a new pair. Each refresh token works once; using an old one signs the user out on every device. Only its hash is stored.
+
+**Sessions.** Every login is one row in the `Session` table, and both tokens carry its id. So a user can be signed in on several devices (10 at most), and each can be signed out alone:
+
+| Route | What it does |
+|---|---|
+| `POST /v1/auth/logout` | ends this device's login; its access token is refused from the next request on |
+| `GET /v1/auth/sessions` | the caller's devices, the current one marked |
+| `DELETE /v1/auth/sessions/:id` | sign out one device |
+| `DELETE /v1/auth/sessions` | sign out every device except this one |
+
+A 401 with message `Session ended. Sign in again.` means the login is gone (signed out, account switched off, user deleted): do not refresh, sign in again.
+
+**What is true now, not what the token says.** `SessionGuard` reads the user's role and `isActive` on every request (from a cache of 60 seconds, else from the database). A role change, `PATCH /v1/users/:id { "isActive": false }` and a delete take effect on that user's next request. The database is the truth; `KvService` only saves reads. If the database cannot answer, the request fails: a check is never skipped.
+
+**What one request costs.** `SessionGuard` runs on every request: two cache reads sent together, no database call. Once per `SESSION_CACHE_TTL_SEC` (default 60, set in `backend/.env`) per session the database is read and the session's "last active" time is written. Eventually consistent: in a rare race an old role or session state can stay cached up to that time.
+
+**Rule for anything that runs on every request** (a guard, an interceptor, middleware):
+
+- No database call on the normal path. Read from `KvService`; ask the database only on a cache miss.
+- Calls that do not need each other's answer go out together (`Promise.all`).
+- A write is throttled: at most once per period, and on the miss path, not per request.
+- Every time and limit is in `common-libs/constants` with a default, and has an environment variable when a deployment may need another value (add it to `.env.example` and to the environment check).
+- A short comment at the top says what one request costs. A spec counts the calls, so the cost cannot grow unnoticed (see "cost of a request" in `session.service.spec.ts`).
+
+When you add a write that changes who may do what, call `sessionService.invalidateUser(userId)` after it, and `revokeAll(userId)` when the user must be signed out. Cache key names live in `common-libs/session/cache-keys.ts` only.
+
+## Who created and changed a row
+
+Business tables carry `createdAt`, `updatedAt`, `createdBy`, `updatedBy`. The last two are filled in one place:
+
+```ts
+prisma.thing.create({ data: { ...dto, ...auditCreate(user) } })            // user = @User() of the request
+prisma.thing.update({ where, data: { ...dto, ...auditUpdate(user) } })     // never touches createdBy
+prisma.thing.create({ data: { ...row, ...auditCreate(SYSTEM_ACTOR) } })    // seed, job: no user
+```
+
+Never put `createdBy` or `updatedBy` in a DTO: the validation pipe then refuses them in a request body. Tables that only serve the system (`Session`) do not carry them.
 
 ## Helpers in common-libs
 
@@ -106,18 +146,21 @@ Every route needs a token unless it has `@Public()`: `JwtAuthGuard` and `RolesGu
 |---|---|---|
 | `@RateLimit('login')` | a route must not be called too often | add a rule to `rateLimit` in `constants`, put the decorator on the route |
 | `@Idempotent()` | a create or pay action must not run twice on a double click or a retry | put it on the route; the client sends `Idempotency-Key: <fresh uuid per action>` |
-| `KvService` | you need a value with an expiry, a counter, or "only one may do this" | inject it: `get`, `set(key, value, ttlMs)`, `setNx`, `incrWithTtl`, `del`, `delIfEquals`, `ttlMs` |
+| `KvService` | you need a value with an expiry, a counter, or "only one may do this" | inject it: `get`, `set(key, value, ttlMs)`, `setNx`, `incrWithTtl`, `del`, `delMany`, `delIfEquals`, `ttlMs` |
+| `auditCreate`, `auditUpdate` | a table records who created and changed its rows | spread into `data`, see above |
 | `clampLimit`, `decodeCursor`, `toPage` | a list can grow | see `UserService.getUsers`: ask for `limit + 1` rows, return `nextCursor` |
 
 `@Idempotent()` answers: first request runs; a repeat with the same key gets the first answer and header `Idempotent-Replayed: true`; a repeat while the first is still running gets 409; the same key with a different body gets 422; a failed request is not remembered.
 
 ## Add a module
 
-1. Add the table to `src/common-libs/prisma/schema.prisma`, then `npm --prefix backend run db:migrate:dev add-<name>`.
+1. Add the table to `src/common-libs/prisma/schema.prisma` (with `createdAt`, `updatedAt`, `createdBy`, `updatedBy`), then `npm --prefix backend run db:migrate:dev add-<name>`.
 2. Copy the shape of `src/modules/users/`: `dto/`, `<name>.service.ts`, `<name>.controller.ts`, `<name>.module.ts`, `tests/`.
 3. Write the service spec first (`tests/<name>.service.spec.ts`), then the service until it passes.
 4. Register the module in `src/app.module.ts`.
 5. Add its routes to `tests/e2e/app.e2e-spec.ts`: happy path, 400, 401, 403, 404.
-6. `npm run check && npm run test:e2e`.
+6. Can two requests change the same row? Read `backend/docs/CONCURRENCY.md` and add a case to `tests/e2e/concurrency.e2e-spec.ts`.
+7. Big file or long calculation? Read `backend/docs/CPU_HEAVY.md` first.
+8. `npm run check && npm run test:e2e`.
 
 Rules the starter follows: every query is scoped to what the caller may see; a route for admins has `@Auth(UserRole.ADMIN)` and the service checks again; settings are read with `config.get('group.name')`, and no file reads `process.env` except `common-libs/constants`; modules import shared code as `common-libs/...`.

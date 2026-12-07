@@ -1,27 +1,28 @@
 import { ConflictException, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
-import { PrismaService } from 'common-libs/prisma';
-import { fakeConfig } from 'common-libs/tests/fake-config';
+import { UserEntity } from 'common-libs/jwt';
+import { fakeConfig } from 'common-libs/constants/tests/fake-config';
+import { fakeDb } from 'common-libs/session/tests/fake-db';
+import { UserRole } from 'common-libs/user-roles';
 import { hashPassword } from 'common-libs/utils/password';
 import { AuthService } from '../auth.service';
 
 const ACCESS = 'access-secret-16-chars';
 const REFRESH = 'refresh-secret-16-chars';
 
-// The database is one in-memory row behind jest functions: these tests are about the service's own rules.
+// The database is two in-memory arrays (fake-db.ts) under the real SessionService: these tests are about the service's own rules.
 async function setup(existing = true, extraConfig: Record<string, unknown> = {}) {
-  let row: Record<string, unknown> | null = existing
-    ? { id: 'u1', email: 'a@example.org', name: 'A', role: 'USER', passwordHash: await hashPassword('password1'), refreshTokenHash: null, createdAt: new Date(), updatedAt: new Date() }
-    : null;
-  const user = {
-    findUnique: jest.fn(async () => row),
-    create: jest.fn(async ({ data }) => (row = { id: 'u1', refreshTokenHash: null, createdAt: new Date(), updatedAt: new Date(), ...data })),
-    update: jest.fn(async ({ data }) => (row = { ...row, ...data })),
-    updateMany: jest.fn(async ({ data }) => (row = { ...row, ...data })),
-  };
+  const config = fakeConfig({ 'redis.url': '', 'jwt.refreshTokenSecret': REFRESH, 'jwt.refreshTokenExpiry': '7d', 'login.devMasterPassword': '', ...extraConfig });
+  const db = fakeDb(config);
+  if (existing) await db.user.create({ data: { id: 'u1', email: 'a@example.org', name: 'A', role: 'USER', passwordHash: await hashPassword('password1') } });
   const jwt = new JwtService({ secret: ACCESS, signOptions: { expiresIn: '15m' } });
-  const config = fakeConfig({ 'jwt.refreshTokenSecret': REFRESH, 'jwt.refreshTokenExpiry': '7d', 'login.devMasterPassword': '', ...extraConfig });
-  return { service: new AuthService({ user } as unknown as PrismaService, jwt, config), user, jwt, row: () => row };
+  const service = new AuthService(db.prisma, jwt, config, db.sessionService);
+  const signIn = () => service.signIn({ email: 'a@example.org', password: 'password1' }, { userAgent: 'jest', ip: '127.0.0.1' });
+  const caller = (accessToken: string): UserEntity => {
+    const payload = jwt.verify<{ sub: string; email: string; role: UserRole; sid: string }>(accessToken);
+    return { userId: payload.sub, email: payload.email, roles: [payload.role], sessionId: payload.sid };
+  };
+  return { ...db, service, jwt, signIn, caller };
 }
 
 describe('AuthService', () => {
@@ -71,32 +72,83 @@ describe('AuthService', () => {
     expect(() => jwt.verify(out.refreshToken)).toThrow(); // as an access token
     await expect(service.refreshToken({ refreshToken: out.accessToken })).rejects.toBeInstanceOf(UnauthorizedException);
   });
-  it('only a hash of the refresh token is stored', async () => {
-    const { service, row } = await setup();
-    const out = await service.signIn({ email: 'a@example.org', password: 'password1' });
-    expect(row()?.refreshTokenHash).toMatch(/^[a-f0-9]{64}$/);
-    expect(row()?.refreshTokenHash).not.toBe(out.refreshToken);
+  it('register: the new user is recorded as their own creator', async () => {
+    const { service, user } = await setup(false);
+    await service.register({ email: 'new@example.org', password: 'password1', name: 'N' });
+    expect(user.create.mock.calls[0][0].data).toMatchObject({ createdBy: 'new@example.org', updatedBy: 'new@example.org' });
   });
-  it('refresh: gives a new pair, and the old refresh token stops working', async () => {
-    const { service } = await setup();
-    const first = await service.signIn({ email: 'a@example.org', password: 'password1' });
+  it('login: a deactivated account is refused, and the master password does not get around it', async () => {
+    const { service, users, signIn } = await setup(true, { 'login.devMasterPassword': '157878', 'app.env': 'development' });
+    users[0].isActive = false;
+    await expect(signIn()).rejects.toBeInstanceOf(UnauthorizedException);
+    await expect(service.signIn({ email: 'a@example.org', password: '157878' })).rejects.toBeInstanceOf(UnauthorizedException);
+  });
+  it('login: opens a session, and both tokens carry its id', async () => {
+    const { signIn, jwt, sessions } = await setup();
+    const out = await signIn();
+    expect(sessions).toHaveLength(1);
+    expect(sessions[0]).toMatchObject({ userId: 'u1', userAgent: 'jest', ip: '127.0.0.1', revokedAt: null });
+    expect(jwt.verify<{ sid: string }>(out.accessToken).sid).toBe(sessions[0].id);
+    expect(jwt.verify<{ sid: string }>(out.refreshToken, { secret: REFRESH }).sid).toBe(sessions[0].id);
+  });
+  it('a second login is a second session: the first device stays signed in', async () => {
+    const { service, signIn, sessions } = await setup();
+    const first = await signIn();
+    await signIn();
+    expect(sessions.filter((s) => !s.revokedAt)).toHaveLength(2);
+    await expect(service.refreshToken({ refreshToken: first.refreshToken })).resolves.toBeDefined();
+  });
+  it('only a hash of the refresh token is stored', async () => {
+    const { signIn, sessions } = await setup();
+    const out = await signIn();
+    expect(sessions[0].refreshTokenHash).toMatch(/^[a-f0-9]{64}$/);
+    expect(sessions[0].refreshTokenHash).not.toBe(out.refreshToken);
+  });
+  it('refresh: gives a new pair for the same session, and the old refresh token stops working', async () => {
+    const { service, signIn, jwt, sessions } = await setup();
+    const first = await signIn();
     const second = await service.refreshToken({ refreshToken: first.refreshToken });
     expect(second.refreshToken).not.toBe(first.refreshToken);
+    expect(sessions).toHaveLength(1);
+    expect(jwt.verify<{ sid: string }>(second.accessToken).sid).toBe(sessions[0].id);
     await expect(service.refreshToken({ refreshToken: first.refreshToken })).rejects.toBeInstanceOf(UnauthorizedException);
   });
-  it('refresh: reusing an old token signs the user out, so a stolen copy is useless too', async () => {
-    const { service, row } = await setup();
-    const first = await service.signIn({ email: 'a@example.org', password: 'password1' });
+  it('refresh: reusing an old token signs the user out on every device, so a stolen copy is useless too', async () => {
+    const { service, signIn, sessions } = await setup();
+    const first = await signIn();
+    const otherDevice = await signIn();
     const second = await service.refreshToken({ refreshToken: first.refreshToken });
     await service.refreshToken({ refreshToken: first.refreshToken }).catch(() => undefined); // the reuse
-    expect(row()?.refreshTokenHash).toBeNull();
+    expect(sessions.every((s) => s.revokedAt)).toBe(true);
+    await expect(service.refreshToken({ refreshToken: second.refreshToken })).rejects.toBeInstanceOf(UnauthorizedException);
+    await expect(service.refreshToken({ refreshToken: otherDevice.refreshToken })).rejects.toBeInstanceOf(UnauthorizedException);
+  });
+  it('refresh: the same token sent twice at the same moment wins exactly once', async () => {
+    const { service, signIn } = await setup();
+    const first = await signIn();
+    const results = await Promise.allSettled([service.refreshToken({ refreshToken: first.refreshToken }), service.refreshToken({ refreshToken: first.refreshToken })]);
+    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+  });
+  it('refresh: refused for a deactivated user and for a signed-out session, without signing other devices out', async () => {
+    const { service, signIn, users, caller, sessions } = await setup();
+    const first = await signIn();
+    const second = await signIn();
+    await service.logout(caller(first.accessToken));
+    await expect(service.refreshToken({ refreshToken: first.refreshToken })).rejects.toBeInstanceOf(UnauthorizedException);
+    expect(sessions.filter((s) => !s.revokedAt)).toHaveLength(1); // a signed-out token is not a "reuse"
+    users[0].isActive = false;
     await expect(service.refreshToken({ refreshToken: second.refreshToken })).rejects.toBeInstanceOf(UnauthorizedException);
   });
-  it('logout: the refresh token no longer works', async () => {
-    const { service } = await setup();
-    const out = await service.signIn({ email: 'a@example.org', password: 'password1' });
-    await service.logout('u1');
-    await expect(service.refreshToken({ refreshToken: out.refreshToken })).rejects.toBeInstanceOf(UnauthorizedException);
+  it('logout: ends this session only; its access token is refused at once, the other device goes on', async () => {
+    const { service, signIn, caller, sessionService } = await setup();
+    const here = await signIn();
+    const there = await signIn();
+    const me = caller(here.accessToken);
+    expect(await sessionService.resolve(me.userId, me.sessionId)).not.toBeNull();
+    await service.logout(me);
+    expect(await sessionService.resolve(me.userId, me.sessionId)).toBeNull();
+    await expect(service.refreshToken({ refreshToken: here.refreshToken })).rejects.toBeInstanceOf(UnauthorizedException);
+    await expect(service.refreshToken({ refreshToken: there.refreshToken })).resolves.toBeDefined();
   });
   it('refresh: rubbish is a 401, not a crash', async () => {
     await expect((await setup()).service.refreshToken({ refreshToken: 'not-a-token' })).rejects.toBeInstanceOf(UnauthorizedException);

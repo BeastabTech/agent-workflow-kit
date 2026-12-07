@@ -21,6 +21,6 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   }
 
   validate(payload: JwtPayloadDto): UserEntity {
-    return { userId: payload.sub, email: payload.email, roles: [payload.role] };
+    return { userId: payload.sub, email: payload.email, roles: [payload.role], sessionId: payload.sid };
   }
 }

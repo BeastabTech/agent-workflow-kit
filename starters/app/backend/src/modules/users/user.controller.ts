@@ -20,8 +20,8 @@ export class UserController {
   @Post('')
   @Auth(UserRole.ADMIN)
   @Idempotent() // a double click on "Add user" must not try to create the user twice
-  createUser(@Body() dto: CreateUserDto): Promise<UserDto> {
-    return this.userService.createUser(dto);
+  createUser(@User() user: UserEntity, @Body() dto: CreateUserDto): Promise<UserDto> {
+    return this.userService.createUser(user, dto);
   }
 
   // @Auth() without a role on the next two: a user may read and rename themselves. The service decides.

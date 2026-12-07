@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- Starter, sessions: every login is a row in a new `Session` table and both tokens carry its id, so a user can be signed in on several devices (10 at most). `POST /auth/logout` ends that device's login at once (before: the access token worked until it expired, and every device was signed out). New routes `GET /auth/sessions`, `DELETE /auth/sessions/:id`, `DELETE /auth/sessions`. The refresh token hash moves from the user row to the session row: **upgrading signs every user out once**. The starter's migrations are now one `init` migration (tables and the first admin): a new project starts with one file. A project made from 0.7.0 keeps its own migrations and adds a new one for these columns. Rotation is one database statement, so the same refresh token sent twice at the same moment wins once.
+- Starter, what is true now: a new global `SessionGuard` (after `JwtAuthGuard`) refuses a token whose session is revoked or whose user is deleted or switched off, and takes the role from the database (cached 60 seconds in `KvService`) instead of from the token. A role change works on the next request. `User.isActive` with `PATCH /users/:id { isActive }` for admins. Cache keys are built in one file. Eventually consistent: a request racing a change can cache the old answer for at most the cache time.
+- Starter, cost per request: the session check is two cache reads sent together and no database call; the database is read and "last active" is written once per `SESSION_CACHE_TTL_SEC` (default 60, in `constants`, settable in `.env`). A spec counts the calls. README and the `backend-starter` skill carry the rule for anything that runs on every request.
+- Starter, `KvService`: `delMany`; logs once when Redis is back; writes and deletes made in memory during an outage are copied to Redis on recovery, then memory is emptied (before: an old value in Redis could win over a newer one); expired keys nobody reads are removed.
+- Starter, audit fields: `createdBy` / `updatedBy` on `User`, filled by `auditCreate` / `auditUpdate` from the signed-in user's email (`SYSTEM_ACTOR` for seeds and jobs), never from a request body.
+- Starter: `GET /health/live` (process runs) beside `GET /health` (database answers). `UpdateUserDto.isActive` refuses text such as `"false"`.
+- Starter guides for agents and people: `backend/docs/CONCURRENCY.md` (read-check-write, atomic write, version column, row lock, lock key, cache marks, how to test a race) and `backend/docs/CPU_HEAVY.md` (streams for big files, worker threads, child processes, job table, how to test that the API stays free). `tests/e2e/concurrency.e2e-spec.ts` sends many requests at once; one case, the lost update, is switched off and names the four changes that make it pass.
+- Frontend: `listSessions`, `revokeSession`, `revokeOtherSessions` in the API client; types regenerated (`isActive`, `SessionDto`).
+- The `backend-starter` skill points to the audit helper, the session invalidation rule and both guides.
+
 ## 0.7.0
 
 - Lite starter: `starter <dir> --lite` creates a NestJS-only project with the same layout and code as the full starter and nothing that needs infrastructure (no Docker, database, Redis or login). Its shared files are read from the full starter, so the two cannot drift. `starter add kv | idempotency | auth-header` copies a building block into a lite project and prints the wiring; `auth-header` takes the caller from the `x-user-id` header as a stand-in for real login. The full starter is unchanged.

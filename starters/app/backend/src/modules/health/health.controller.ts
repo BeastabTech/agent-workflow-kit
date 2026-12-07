@@ -10,16 +10,33 @@ export class HealthDto {
   redis!: 'redis' | 'memory';
 }
 
+export class LiveDto {
+  status!: 'up';
+}
+
 @ApiTags('Health')
 @Controller({ path: 'health', version: '1' })
 export class HealthController {
   constructor(private readonly prisma: PrismaService, private readonly kvService: KvService) {}
 
-  /** Public, for load balancers and "is it up?" checks. A database failure answers 500. */
+  /**
+   * Readiness: "can this copy serve requests?". Public. A database failure answers 500, so a load
+   * balancer stops sending traffic here until the database is back.
+   */
   @Get('')
   @Public()
   async check(): Promise<HealthDto> {
     await this.prisma.$queryRaw`SELECT 1`;
     return { db: 'up', redis: await this.kvService.ping() };
+  }
+
+  /**
+   * Liveness: "is the process running?". Touches nothing else. Use it for "restart me if I hang":
+   * a database outage must not make the platform restart a healthy API in a loop.
+   */
+  @Get('live')
+  @Public()
+  live(): LiveDto {
+    return { status: 'up' };
   }
 }

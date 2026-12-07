@@ -31,7 +31,7 @@ src/
     api-response/            response shape, response interceptor, the one error filter
     swagger/, cors/          API docs and allowed origins
     utils/                   circuit-breaker.ts, pagination.ts
-    tests/                   specs for everything in common-libs
+    <area>/tests/            the specs of that area
   modules/
     health/
     <name>/                  <name>.controller.ts (thin), <name>.service.ts (rules and data),
@@ -127,4 +127,4 @@ Test it: send both requests with `Promise.all` and assert the outcome (exactly o
 
 ## Rules
 
-A spec for every file with logic, in the module's `tests/` folder. Controllers stay thin. Settings are read with `config.get('group.name')`; only `common-libs/constants` reads `process.env`. Modules import shared code as `common-libs/...`. Comments say why.
+A spec for every file with logic, in the `tests/` folder next to that file. Controllers stay thin. Settings are read with `config.get('group.name')`; only `common-libs/constants` reads `process.env`. Modules import shared code as `common-libs/...`. Comments say why.
