@@ -8,12 +8,18 @@
  */
 const list = (value?: string) => (value ?? '').split(',').map((s) => s.trim()).filter(Boolean);
 /** A time given in seconds in the environment, as milliseconds. Empty or not set: the default. */
+/** A whole number from the environment (0 allowed). Empty or not set: the default. */
+export const wholeNumber = (value: string | undefined, fallback: number) => (value === undefined || value === '' ? fallback : Number(value));
 export const secondsToMs = (value: string | undefined, defaultSec: number) => (Number(value) > 0 ? Number(value) : defaultSec) * 1000;
 
 export default () => ({
   app: {
     env: process.env.NODE_ENV || 'development',
     port: parseInt(process.env.APP_PORT || '3000', 10),
+    // Proxies in front of the API (nginx, load balancer). With 1, req.ip is the address the proxy
+    // received the request from; with 0 (no proxy) it is the connection's address. A number, never
+    // "trust all": then any client could pick its own address with an X-Forwarded-For header.
+    trustProxyHops: wholeNumber(process.env.TRUST_PROXY_HOPS, 0),
   },
   cors: {
     whitelistUrls: list(process.env.CORS_WHITELIST),
@@ -42,6 +48,11 @@ export default () => ({
   },
   redis: {
     url: process.env.REDIS_URL || '', // empty = no Redis, counters are kept in memory
+  },
+  /** Every route, per address, checked before anything else (GlobalRateLimitGuard). points 0 = off, for load tests. */
+  globalRateLimit: {
+    points: wholeNumber(process.env.GLOBAL_RATE_LIMIT_PER_MIN, 300), // a page makes 3 to 5 calls: 300 a minute is far above a person
+    windowSec: 60,
   },
   /** Requests allowed per window, per signed-in user (or per address when nobody is signed in). Used as @RateLimit('login'). */
   rateLimit: {

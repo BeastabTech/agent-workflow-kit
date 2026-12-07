@@ -55,7 +55,7 @@ backend/src/
     audit/                      auditCreate / auditUpdate: who created and last changed a row
     user-roles/                 UserRole, @UserRoles(), RolesGuard
     prisma/                     PrismaService, schema.prisma, migrations/, seed.ts
-    redis/                      KvService (Redis with in-memory fallback), @RateLimit, RateLimiterGuard
+    redis/                      KvService (Redis with in-memory fallback), GlobalRateLimitGuard, @RateLimit, RateLimiterGuard
     idempotency/                @Idempotent() and its interceptor
     swagger/, cors/             API docs and allowed origins
     utils/                      password hashing, cursor pagination
@@ -114,7 +114,9 @@ getUser(@User() user: UserEntity)        // the caller: { userId, email, roles, 
 getUser(@User('userId') id: string)      // one field of it
 ```
 
-Every route needs a token unless it has `@Public()`. Four global guards run in this order: `JwtAuthGuard` (is the token valid), `SessionGuard` (is that login still open, and what is the user's role now), `RolesGuard`, `RateLimiterGuard`.
+Every route needs a token unless it has `@Public()`. Five global guards run in this order: `GlobalRateLimitGuard` (too many requests from this address, on any route; 300 a minute, `GLOBAL_RATE_LIMIT_PER_MIN=0` turns it off), `JwtAuthGuard` (is the token valid), `SessionGuard` (is that login still open, and what is the user's role now), `RolesGuard`, `RateLimiterGuard` (the route's own `@RateLimit`).
+
+**Behind a proxy** (nginx, a load balancer) set `TRUST_PROXY_HOPS=1` (the number of proxies). Without it every request seems to come from the proxy, so all callers share one rate limit counter. Never more than the real number: then a client could choose its own address. A flood is stopped in front of the app (proxy, load balancer, CDN); the app's limits are for one noisy client and for login guessing.
 
 **Tokens.** Login returns `accessToken` (15 minutes, sent as `Authorization: Bearer ...`) and `refreshToken` (7 days). When the API answers 401 `TokenExpiredError`, send the refresh token to `POST /v1/auth/refresh-token` for a new pair. Each refresh token works once; using an old one signs the user out on every device. Only its hash is stored.
 

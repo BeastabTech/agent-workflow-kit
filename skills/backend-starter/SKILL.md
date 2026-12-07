@@ -87,7 +87,7 @@ Decide the rest yourself and say what you chose.
 - Settings: add to a group in `common-libs/constants/index.ts`, read with `config.get('group.name')`. Nothing else reads `process.env`. New variable also goes in `backend/.env.example`.
 - Route protection: `@Auth()` any signed-in user, `@Auth(UserRole.ADMIN)` admins, `@Public()` no token. The caller: `@User() user: UserEntity`. Check ownership again in the service.
 - Every list: `clampLimit`, `decodeCursor`, `toPage` from `common-libs/utils/pagination` (see `UserService.getUsers`).
-- Create or pay routes: `@Idempotent()`. Routes that can be hammered: add a rule to `rateLimit` in constants and `@RateLimit('<rule>')`.
+- Create or pay routes: `@Idempotent()`. Routes that can be hammered: add a rule to `rateLimit` in constants and `@RateLimit('<rule>')`. Every route already has a per-address limit first (`GlobalRateLimitGuard`, `GLOBAL_RATE_LIMIT_PER_MIN`); behind a proxy `TRUST_PROXY_HOPS` must be set.
 - Calls to another service: one `CircuitBreaker` per dependency (`common-libs/utils/circuit-breaker`).
 - Who created and changed a row: a new business table has `createdAt`, `updatedAt`, `createdBy`, `updatedBy`; fill the last two with `auditCreate(user)` / `auditUpdate(user)` from `common-libs/audit` (`SYSTEM_ACTOR` in a seed or job). Never in a DTO.
 - A write that changes a user's role or `isActive`, or anything else that decides who may call: afterwards `sessionService.invalidateUser(userId)`, and `revokeAll(userId)` when they must be signed out. Cache key names only in `common-libs/session/cache-keys.ts`.

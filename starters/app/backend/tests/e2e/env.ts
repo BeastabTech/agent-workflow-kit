@@ -9,3 +9,5 @@ process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
 process.env.REAL_REDIS_URL = process.env.REDIS_URL ?? '';
 process.env.REDIS_URL = '';
 process.env.DEV_MASTER_PASSWORD = '157878';
+// The tests send hundreds of requests from one address; global-rate-limit.e2e-spec.ts turns the limit on for itself.
+process.env.GLOBAL_RATE_LIMIT_PER_MIN = '0';

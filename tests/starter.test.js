@@ -159,13 +159,13 @@ test('starter: sessions, audit fields and the two guides ship, and the README na
     assert.match(migrations, new RegExp(`"${column}"`), `no migration adds ${column}`);
   }
   assert.doesNotMatch(schema.slice(schema.indexOf('model User'), schema.indexOf('model Session')), /refreshTokenHash/, 'the refresh token hash lives on the session row');
-  // the session check sits between "valid token" and "allowed role"
+  // per-address limit first (a flood costs no token check); the session check sits between "valid token" and "allowed role"
   const order = [...read('backend/src/app.module.ts').matchAll(/APP_GUARD, useClass: (\w+)/g)].map((m) => m[1]);
-  assert.deepEqual(order, ['JwtAuthGuard', 'SessionGuard', 'RolesGuard', 'RateLimiterGuard']);
+  assert.deepEqual(order, ['GlobalRateLimitGuard', 'JwtAuthGuard', 'SessionGuard', 'RolesGuard', 'RateLimiterGuard']);
   // audit values come from the signed-in user only: no DTO may accept them
   for (const f of files.filter((x) => /dto\.ts$/.test(x))) assert.doesNotMatch(read(f), /createdBy|updatedBy/, `${f} must not carry audit fields`);
   const readme = read('README.md');
-  for (const word of ['SessionGuard', '/v1/auth/sessions', 'auditCreate', 'backend/docs/CONCURRENCY.md', 'backend/docs/CPU_HEAVY.md', '/health/live']) assert.ok(readme.includes(word), `README does not mention ${word}`);
+  for (const word of ['SessionGuard', '/v1/auth/sessions', 'auditCreate', 'backend/docs/CONCURRENCY.md', 'backend/docs/CPU_HEAVY.md', '/health/live', 'GLOBAL_RATE_LIMIT_PER_MIN', 'TRUST_PROXY_HOPS']) assert.ok(readme.includes(word), `README does not mention ${word}`);
   // the guides point at code that exists
   const guides = read('backend/docs/CONCURRENCY.md') + read('backend/docs/CPU_HEAVY.md');
   for (const m of guides.matchAll(/`((?:tests|src)\/[\w./-]+\.ts)`/g)) assert.ok(files.includes(`backend/${m[1]}`), `a guide names ${m[1]}, which does not exist`);

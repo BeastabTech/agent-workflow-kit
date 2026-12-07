@@ -51,11 +51,12 @@ const PIECES = {
   kv: {
     what: 'KvService (key-value store with expiry; Redis, or memory when REDIS_URL is empty) and @RateLimit',
     from: FULL_BACKEND,
-    files: ['index.ts', 'kv.service.ts', 'memory-store.ts', 'rate-limit.decorator.ts', 'rate-limiter.guard.ts', 'redis.module.ts'].map((f) => `${C}redis/${f}`).concat([`${C}redis/tests/kv.service.spec.ts`, `${C}redis/tests/memory-store.spec.ts`, `${C}redis/tests/rate-limiter.guard.spec.ts`]),
+    files: ['index.ts', 'kv.service.ts', 'memory-store.ts', 'rate-limit.ts', 'rate-limit.decorator.ts', 'rate-limiter.guard.ts', 'global-rate-limit.guard.ts', 'redis.module.ts'].map((f) => `${C}redis/${f}`).concat(['kv.service', 'memory-store', 'rate-limit', 'rate-limiter.guard', 'global-rate-limit.guard'].map((f) => `${C}redis/tests/${f}.spec.ts`)),
     dependencies: { ioredis: '^5.4.1' },
     steps: [
-      "app.module.ts: import { RateLimiterGuard, RedisModule } from 'common-libs/redis'; add RedisModule to imports.",
-      "For rate limits also add to providers, AFTER any auth guard: { provide: APP_GUARD, useClass: RateLimiterGuard }  (APP_GUARD comes from '@nestjs/core').",
+      "app.module.ts: import { GlobalRateLimitGuard, RateLimiterGuard, RedisModule } from 'common-libs/redis'; add RedisModule to imports.",
+      "Per-address limit on every route: add FIRST in providers, before any auth guard: { provide: APP_GUARD, useClass: GlobalRateLimitGuard }  (APP_GUARD comes from '@nestjs/core'). 300 a minute; GLOBAL_RATE_LIMIT_PER_MIN=0 turns it off.",
+      "Per-route limits: add to providers AFTER any auth guard: { provide: APP_GUARD, useClass: RateLimiterGuard }.",
       "Use it: add a rule to `rateLimit` in common-libs/constants/index.ts, then @RateLimit('<rule>') on the route. Inject KvService where you need get / set / setNx / incrWithTtl / delIfEquals.",
     ],
   },

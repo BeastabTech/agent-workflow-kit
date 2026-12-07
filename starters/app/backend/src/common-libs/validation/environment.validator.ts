@@ -16,6 +16,10 @@ export function checkEnvironment(env: Env): string[] {
   }
   // Optional numbers: empty means "use the default", anything else must be a number above zero.
   if (text(env.SESSION_CACHE_TTL_SEC) && !(Number(env.SESSION_CACHE_TTL_SEC) > 0)) problems.push('SESSION_CACHE_TTL_SEC must be a number of seconds above 0');
+  for (const key of ['GLOBAL_RATE_LIMIT_PER_MIN', 'TRUST_PROXY_HOPS']) {
+    const n = Number(env[key]);
+    if (text(env[key]) && !(Number.isInteger(n) && n >= 0)) problems.push(`${key} must be a whole number (0 or more)`);
+  }
   // A password that opens every account must never exist on a real server.
   if (env.NODE_ENV === 'production' && text(env.DEV_MASTER_PASSWORD)) problems.push('DEV_MASTER_PASSWORD must not be set when NODE_ENV is production');
   if (problems.length) throw new Error(`Environment not ready: ${problems.join('; ')}. See backend/.env.example for every variable.`);

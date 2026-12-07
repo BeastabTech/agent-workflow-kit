@@ -69,6 +69,6 @@ What to read and write down:
 | Req/Sec avg | how many per second this one process serves |
 | non-2xx | must be 0, otherwise you measured errors (rate limit, 401) |
 
-Write the result as a small table in the PR: route, `-c`, `-d`, p50, p99, req/s, before and after. Same machine, same data, run each twice. Rate limits (`@RateLimit`) answer 429 under load: measure a route without one, or raise its limit in `constants` for the run only.
+Write the result as a small table in the PR: route, `-c`, `-d`, p50, p99, req/s, before and after. Same machine, same data, run each twice. Rate limits answer 429 under load, because every request comes from one address. Start the server with `GLOBAL_RATE_LIMIT_PER_MIN=0` for the run (`GLOBAL_RATE_LIMIT_PER_MIN=0 DEV_MASTER_PASSWORD= NODE_ENV=production npm start`; production mode refuses the dev-only password from `.env`, so the command empties it). For a route with its own `@RateLimit`, measure another route or raise its limit in `constants` for the run only.
 
 When p99 is high: count database calls per request first (a query in a loop, a missing index), then the cache, then CPU work (`CPU_HEAVY.md`). Change one thing, measure again.

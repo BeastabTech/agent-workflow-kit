@@ -14,6 +14,10 @@ import { ValidationPipeCustom } from '../validation';
  */
 export const setupApp = <T extends INestApplication>(app: T): T => {
   const config = app.get(ConfigService);
+  // Behind a proxy every request arrives from the proxy's address, so rate limits would count all
+  // callers as one. Trusting exactly that many hops makes req.ip the caller's address again.
+  const hops = config.get<number>('app.trustProxyHops') ?? 0;
+  if (hops > 0) app.getHttpAdapter().getInstance().set('trust proxy', hops);
   app.use(helmet());
   app.useGlobalPipes(ValidationPipeCustom);
   app.enableVersioning({ type: VersioningType.URI }); // each controller declares its version: /v1/...

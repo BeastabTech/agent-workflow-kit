@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Starter: a per-address limit on every route, checked before the token (`GlobalRateLimitGuard`, first global guard): 300 requests a minute, `GLOBAL_RATE_LIMIT_PER_MIN=0` turns it off for load tests. Both rate limit guards count through one helper (`redis/rate-limit.ts`). In lite it comes with `starter add kv`.
+- Starter: `TRUST_PROXY_HOPS` (default 0). Behind a proxy, set it to the number of proxies so `req.ip` is the caller's address; before, every caller behind a proxy shared one rate limit counter (one person's wrong logins blocked everyone).
+
 ## 0.8.0
 
 - Starter, how agents work in a project: both starters ship a short `AGENTS.md` (with the kit: a "This project" section added to the kit's `AGENTS.md`), `docs/HOW_WE_BUILD.md` (read first, ask with options, plan, yes, one slice at a time test first; small files, constants, reuse, no extra layers, ask before breaking anything) and `docs/TESTING.md` (unit, end to end, many requests at once, latency with `npx autocannon`). Slash commands in `.claude/commands/`: `/feature`, `/build`, `/change`, `/race-test`, `/load-test`, `/check-work`. Lite also gets `CONCURRENCY.md` and `CPU_HEAVY.md`.

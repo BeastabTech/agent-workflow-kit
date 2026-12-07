@@ -17,6 +17,13 @@ describe('environment check', () => {
     expect(() => checkEnvironment({ ...good, SESSION_CACHE_TTL_SEC: '120' })).not.toThrow();
     for (const bad of ['soon', '0', '-5']) expect(() => checkEnvironment({ ...good, SESSION_CACHE_TTL_SEC: bad })).toThrow(/SESSION_CACHE_TTL_SEC must be a number of seconds above 0/);
   });
+  it('GLOBAL_RATE_LIMIT_PER_MIN and TRUST_PROXY_HOPS: empty, 0 or a whole number pass; anything else is named', () => {
+    for (const ok of ['', '0', '1', '300']) expect(() => checkEnvironment({ ...good, GLOBAL_RATE_LIMIT_PER_MIN: ok, TRUST_PROXY_HOPS: ok })).not.toThrow();
+    for (const bad of ['off', '-1', '1.5']) {
+      expect(() => checkEnvironment({ ...good, GLOBAL_RATE_LIMIT_PER_MIN: bad })).toThrow(/GLOBAL_RATE_LIMIT_PER_MIN must be a whole number/);
+      expect(() => checkEnvironment({ ...good, TRUST_PROXY_HOPS: bad })).toThrow(/TRUST_PROXY_HOPS must be a whole number/);
+    }
+  });
   it('refuses the same secret for both tokens', () => {
     expect(() => checkEnvironment({ ...good, JWT_REFRESH_TOKEN_SECRET: good.JWT_ACCESS_TOKEN_SECRET })).toThrow(/must be different/);
   });

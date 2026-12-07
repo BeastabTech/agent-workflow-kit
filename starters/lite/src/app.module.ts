@@ -16,7 +16,7 @@ import { HealthModule } from 'modules/health/health.module';
   ],
   providers: [
     // Global guards go here, as { provide: APP_GUARD, useClass: ... }. They run in the order listed:
-    // who is calling (401), may they (403), how often (429).
+    // too many from this address (429, first), who is calling (401), may they (403), how often on this route (429).
     { provide: APP_INTERCEPTOR, useClass: ResponseInterceptor },
     { provide: APP_FILTER, useClass: AllExceptionsFilter },
   ],
