@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.10.0
+
 - Express full starter: `starter <dir> --express [--with-frontend]` creates the full starter's API on plain Express 5 and zod, with no decorators or dependency injection: the same routes and answers, Prisma schema and migrations, seed, Docker setup, end-to-end tests and Next.js frontend. JWT access and refresh tokens with rotation and reuse detection, signed-in devices (`SessionService`, cached in `KvService` with Redis or memory), roles, per-address and per-route rate limits, `idempotent()`, audit fields, `/docs`. A route's protection is middleware on that route: `guard(UserRole.ADMIN)`, `limit('login')`, `idempotent(kv, ...)`. `backend/openapi.json` is written by hand; an end-to-end test fails when a path in it is not a real route, and a kit test compares it with the routes files. Files shared with the NestJS backend or with express-lite are copies, and a test keeps them equal.
 - `backend-starter` skill: asked to build an API or an app, the agent first shows the four starters (NestJS or Express, full or lite) with what each has and asks which one, or whether to build something different; a custom build uses the closest starter as the reference, read from `node_modules/@beastab/agent-workflow-kit/starters/` or the plugin folder.
 - Starter template folders open in an editor without "Cannot find module" for relative imports: files a template imports but takes from another starter at creation time are kept as copies beside it, and a test checks every relative import resolves.
