@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.9.0
+
 - Starter: a per-address limit on every route, checked before the token (`GlobalRateLimitGuard`, first global guard): 300 requests a minute, `GLOBAL_RATE_LIMIT_PER_MIN=0` turns it off for load tests. Both rate limit guards count through one helper (`redis/rate-limit.ts`). In lite it comes with `starter add kv`.
 - Starter: `TRUST_PROXY_HOPS` (default 0). Behind a proxy, set it to the number of proxies so `req.ip` is the caller's address; before, every caller behind a proxy shared one rate limit counter (one person's wrong logins blocked everyone).
 
