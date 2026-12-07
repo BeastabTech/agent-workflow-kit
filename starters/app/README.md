@@ -19,10 +19,25 @@ Everything in Docker instead (API, and the web app when the project has one): `n
 
 | Command | What it does |
 |---|---|
-| `npm run check` | Backend: type check, "every file has a spec" check, unit tests. Frontend, if present: types still match the backend, type check, tests |
+| `npm run check` | Backend: type check, "every file has a spec" and "no file over 200 lines" checks, unit tests. Frontend, if present: types still match the backend, type check, tests |
 | `npm run test:e2e` | Real HTTP requests against the app and a separate test database |
 | `npm --prefix backend run db:migrate:dev <name>` | New migration after editing `src/common-libs/prisma/schema.prisma` |
 | `docker compose down` | Stop Postgres and Redis (`-v` also deletes their data) |
+
+## Working with an agent
+
+`AGENTS.md` (and `CLAUDE.md`, which loads it) holds the short rules; `backend/docs/HOW_WE_BUILD.md` holds the full way of working. The flow: the agent reads the code, asks with two or three options, writes a plan, waits for your yes, then builds one slice at a time, test first.
+
+| Command | Use it to |
+|---|---|
+| `/feature <idea>` | start: questions, options with a recommendation, then the plan in `.agents/PLAN.md` |
+| `/build` | build the next slice of the approved plan, spec first, then stop |
+| `/change <new requirement>` | see what it touches and breaks before anything is edited |
+| `/race-test <route or rule>` | prove a rule holds when 20 requests come at once |
+| `/load-test <route>` | p50, p99 and requests per second with autocannon, before and after |
+| `/check-work` | review the change against the rules before calling it done |
+
+The commands are files in `.claude/commands/`; another agent tool can be told to open one and follow it.
 
 ## Where things are
 
@@ -52,7 +67,7 @@ backend/src/
     <name>/dto/                 request and response shapes
     <name>/tests/               one spec per file with logic
 backend/tests/e2e/              end-to-end tests; concurrency.e2e-spec.ts sends many requests at once
-backend/docs/                   CONCURRENCY.md, CPU_HEAVY.md: read before building what they cover
+backend/docs/                   HOW_WE_BUILD.md (start here), TESTING.md, CONCURRENCY.md, CPU_HEAVY.md
 ```
 
 ## Frontend (only when the project has a `frontend/` folder)

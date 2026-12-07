@@ -19,6 +19,8 @@
  *   - `__APP_NAME__` becomes the project name (default: the folder name, made safe for npm);
  *   - `gitignore` becomes `.gitignore` (npm leaves real .gitignore files out of a package);
  *   - `frontend/`, and the `web` service in docker-compose.yml, are left out unless --with-frontend.
+ *   - `AGENTS.starter.md` (the project's own agent rules, small) becomes AGENTS.md with a CLAUDE.md
+ *     that imports it; with the kit, its "This project" section is added to the kit's AGENTS.md instead.
  * It refuses a folder that already has files, unless --force (which still never deletes anything).
  * It installs nothing and starts nothing: the printed next steps do that (`npm run setup`).
  */
@@ -31,7 +33,8 @@ const FULL_BACKEND = path.join(STARTER, 'backend');
 
 /** Files a lite project takes unchanged from the full starter's backend. */
 const LITE_SHARED = [
-  'nest-cli.json', 'tsconfig.json', 'tsconfig.build.json', 'scripts/check-specs.js', 'src/main.ts',
+  'nest-cli.json', 'tsconfig.json', 'tsconfig.build.json', 'scripts/check-specs.js', 'scripts/check-size.js', 'src/main.ts',
+  'docs/HOW_WE_BUILD.md', 'docs/TESTING.md', 'docs/CONCURRENCY.md', 'docs/CPU_HEAVY.md',
   'src/common-libs/api-response/index.ts', 'src/common-libs/api-response/response-dto.ts', 'src/common-libs/api-response/response.interceptor.ts',
   'src/common-libs/bootstrap/index.ts', 'src/common-libs/bootstrap/main.ts',
   'src/common-libs/cors/index.ts', 'src/common-libs/cors/config.ts',
@@ -48,7 +51,7 @@ const PIECES = {
   kv: {
     what: 'KvService (key-value store with expiry; Redis, or memory when REDIS_URL is empty) and @RateLimit',
     from: FULL_BACKEND,
-    files: ['index.ts', 'kv.service.ts', 'rate-limit.decorator.ts', 'rate-limiter.guard.ts', 'redis.module.ts'].map((f) => `${C}redis/${f}`).concat([`${C}redis/tests/kv.service.spec.ts`, `${C}redis/tests/rate-limiter.guard.spec.ts`]),
+    files: ['index.ts', 'kv.service.ts', 'memory-store.ts', 'rate-limit.decorator.ts', 'rate-limiter.guard.ts', 'redis.module.ts'].map((f) => `${C}redis/${f}`).concat([`${C}redis/tests/kv.service.spec.ts`, `${C}redis/tests/memory-store.spec.ts`, `${C}redis/tests/rate-limiter.guard.spec.ts`]),
     dependencies: { ioredis: '^5.4.1' },
     steps: [
       "app.module.ts: import { RateLimiterGuard, RedisModule } from 'common-libs/redis'; add RedisModule to imports.",
@@ -79,6 +82,11 @@ const PIECES = {
   },
 };
 const PLACEHOLDER = /__APP_NAME__/g;
+/** Rules for agents in a starter project. Not named AGENTS.md here, so tools do not load it while working on the kit. */
+const NOTES = 'AGENTS.starter.md';
+const NOTES_SECTION = '## This project (starter)';
+/** Slash commands both starters ship (from starters/app). */
+const COMMANDS = '.claude/commands';
 /** In docker-compose.yml the web service sits between these two comment lines, so a backend-only project can leave it out. */
 const FRONTEND_BLOCK = /^[ \t]*# >>> frontend\n[\s\S]*?^[ \t]*# <<< frontend\n/m;
 const FRONTEND_MARK = /^[ \t]*# (>>>|<<<) frontend\n/gm;
@@ -123,8 +131,9 @@ function lite(opts) {
   const existing = fs.existsSync(target) ? fs.readdirSync(target).filter((f) => f !== '.git') : [];
   if (existing.length && !opts.force) throw new Error(`${target} is not empty (${existing.slice(0, 3).join(', ')}${existing.length > 3 ? ', ...' : ''}). Choose a new folder, or pass --force to add beside what is there (existing files are kept).`);
 
-  const own = walk(LITE).map((f) => path.relative(LITE, f).split(path.sep).join('/')).filter((rel) => !rel.startsWith('pieces/'));
-  const sources = [...LITE_SHARED.map((rel) => [path.join(FULL_BACKEND, rel), rel]), ...own.map((rel) => [path.join(LITE, rel), rel === 'gitignore' ? '.gitignore' : rel])];
+  const own = walk(LITE).map((f) => path.relative(LITE, f).split(path.sep).join('/')).filter((rel) => !rel.startsWith('pieces/') && rel !== NOTES);
+  const commands = walk(path.join(STARTER, COMMANDS)).map((f) => [f, path.relative(STARTER, f).split(path.sep).join('/')]);
+  const sources = [...LITE_SHARED.map((rel) => [path.join(FULL_BACKEND, rel), rel]), ...commands, ...own.map((rel) => [path.join(LITE, rel), rel === 'gitignore' ? '.gitignore' : rel])];
   for (const [src, rel] of sources) {
     const dest = path.join(target, rel);
     if (fs.existsSync(dest)) continue;
@@ -135,6 +144,7 @@ function lite(opts) {
     report.written.push(rel);
   }
   if (!opts['no-kit']) report.kit = setUpKit(target, name, { summary: 'API built from the agent-workflow-kit lite starter.', stack: 'NestJS 10, TypeScript', sourceDirs: 'src', install: 'npm install', build: 'npm run build', dev: 'npm run start:dev', preset: opts.preset, dry });
+  writeAgentNotes(target, path.join(LITE, NOTES), name, !opts['no-kit'], dry, report);
   report.next = [
     `cd ${opts.target}`,
     'npm install',
@@ -182,6 +192,27 @@ function add(opts) {
   return report;
 }
 
+/**
+ * Write the starter's agent rules. Without the kit: AGENTS.md as is, and CLAUDE.md importing it.
+ * With the kit: its "This project" section goes at the end of the kit's AGENTS.md (once).
+ */
+function writeAgentNotes(target, notesFile, name, withKit, dry, report) {
+  const notes = fs.readFileSync(notesFile, 'utf8').replace(PLACEHOLDER, name);
+  const agents = path.join(target, 'AGENTS.md');
+  if (withKit && (fs.existsSync(agents) || dry)) {
+    const text = dry ? '' : fs.readFileSync(agents, 'utf8');
+    if (text.includes(NOTES_SECTION)) return;
+    if (!dry) fs.writeFileSync(agents, `${text.trimEnd()}\n\n${notes.slice(notes.indexOf(NOTES_SECTION))}`);
+    report.written.push('AGENTS.md (starter section)');
+    return;
+  }
+  for (const [rel, text] of [['AGENTS.md', notes], ['CLAUDE.md', ['# Agent instructions', '', '@AGENTS.md', ''].join('\n')]]) {
+    if (fs.existsSync(path.join(target, rel))) continue;
+    if (!dry) fs.writeFileSync(path.join(target, rel), text);
+    report.written.push(rel);
+  }
+}
+
 /** The same setup `init` does, with the answers a starter already knows. */
 function setUpKit(target, name, o) {
   const { init } = require('./init-project');
@@ -223,6 +254,7 @@ function starter(opts) {
   for (const src of walk(STARTER)) {
     let rel = path.relative(STARTER, src).split(path.sep).join('/');
     if (!withFrontend && rel.startsWith('frontend/')) continue;
+    if (rel === NOTES) continue; // written after the kit, below
     if (rel === 'gitignore') rel = '.gitignore';
     const dest = path.join(target, rel);
     if (fs.existsSync(dest)) continue; // --force adds, it never overwrites
@@ -250,6 +282,7 @@ function starter(opts) {
       dry,
     });
   }
+  writeAgentNotes(target, path.join(STARTER, NOTES), name, !opts['no-kit'], dry, report);
 
   report.next = [
     `cd ${opts.target}`,

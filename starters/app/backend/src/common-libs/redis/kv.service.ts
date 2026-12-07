@@ -1,6 +1,7 @@
 import { Inject, Injectable, Logger, OnModuleDestroy, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import Redis from 'ioredis';
+import { MemoryStore } from './memory-store';
 
 // Two steps that must happen as one. A Lua script runs atomically inside Redis, so no other
 // request can get in between.
@@ -16,11 +17,6 @@ return 0`;
 
 /** Tests give their own clock under this name; the app uses the real one. */
 export const CLOCK = 'CLOCK';
-
-interface Entry {
-  value: string;
-  expiresAt: number | null; // null = never
-}
 
 /**
  * Small key-value store with expiry: the base for rate limits and idempotency keys.
@@ -39,15 +35,14 @@ interface Entry {
 export class KvService implements OnModuleDestroy {
   private readonly logger = new Logger(KvService.name);
   private readonly client?: Redis;
-  private readonly memory = new Map<string, Entry>();
+  private readonly memory: MemoryStore;
   private lastWarningAt = 0;
   private usingMemory = false; // true from the first call Redis could not serve until memory has been copied back
-  private readonly deletedInMemory = new Set<string>(); // keys deleted while on memory: Redis may still hold them
   private recovering?: Promise<void>;
-  private memoryWrites = 0;
 
   constructor(config: ConfigService, @Optional() @Inject(CLOCK) private readonly now: () => number = Date.now) {
     const url = config.get<string>('redis.url');
+    this.memory = new MemoryStore(now, Boolean(url));
     if (!url) return;
     // Fail fast instead of queueing commands while Redis is away: the caller falls back to memory.
     this.client = new Redis(url, { lazyConnect: true, maxRetriesPerRequest: 1, enableOfflineQueue: false });
@@ -57,14 +52,14 @@ export class KvService implements OnModuleDestroy {
   }
 
   get(key: string): Promise<string | null> {
-    return this.run((redis) => redis.get(key), () => this.live(key)?.value ?? null);
+    return this.run((redis) => redis.get(key), () => this.memory.live(key)?.value ?? null);
   }
 
   /** Store a value. With ttlMs it disappears by itself after that time. */
   async set(key: string, value: string, ttlMs?: number): Promise<void> {
     await this.run<unknown>(
       (redis) => (ttlMs ? redis.set(key, value, 'PX', ttlMs) : redis.set(key, value)),
-      () => this.remember(key, { value, expiresAt: ttlMs ? this.now() + ttlMs : null }),
+      () => this.memory.set(key, { value, expiresAt: ttlMs ? this.now() + ttlMs : null }),
     );
   }
 
@@ -73,8 +68,8 @@ export class KvService implements OnModuleDestroy {
     return this.run(
       async (redis) => (await redis.set(key, value, 'PX', ttlMs, 'NX')) === 'OK',
       () => {
-        if (this.live(key)) return false;
-        this.remember(key, { value, expiresAt: this.now() + ttlMs });
+        if (this.memory.live(key)) return false;
+        this.memory.set(key, { value, expiresAt: this.now() + ttlMs });
         return true;
       },
     );
@@ -88,17 +83,17 @@ export class KvService implements OnModuleDestroy {
         return { count, ttlMs: left };
       },
       () => {
-        const current = this.live(key);
+        const current = this.memory.live(key);
         const count = current ? Number(current.value) + 1 : 1;
         const expiresAt = current?.expiresAt ?? this.now() + ttlMs;
-        this.remember(key, { value: String(count), expiresAt });
+        this.memory.set(key, { value: String(count), expiresAt });
         return { count, ttlMs: expiresAt - this.now() };
       },
     );
   }
 
   async del(key: string): Promise<void> {
-    await this.run<unknown>((redis) => redis.del(key), () => this.forget(key));
+    await this.run<unknown>((redis) => redis.del(key), () => this.memory.delete(key));
   }
 
   /** Delete several keys in one round trip. Returns how many existed. */
@@ -106,7 +101,7 @@ export class KvService implements OnModuleDestroy {
     if (!keys.length) return Promise.resolve(0);
     return this.run(
       (redis) => redis.del(...keys),
-      () => keys.filter((key) => this.forget(key)).length,
+      () => keys.filter((key) => this.memory.delete(key)).length,
     );
   }
 
@@ -114,7 +109,7 @@ export class KvService implements OnModuleDestroy {
   delIfEquals(key: string, value: string): Promise<boolean> {
     return this.run(
       async (redis) => (await redis.eval(DEL_IF_EQUALS, 1, key, value)) === 1,
-      () => this.live(key)?.value === value && this.forget(key),
+      () => this.memory.live(key)?.value === value && this.memory.delete(key),
     );
   }
 
@@ -126,7 +121,7 @@ export class KvService implements OnModuleDestroy {
         return left >= 0 ? left : null;
       },
       () => {
-        const expiresAt = this.live(key)?.expiresAt;
+        const expiresAt = this.memory.live(key)?.expiresAt;
         return expiresAt ? expiresAt - this.now() : null;
       },
     );
@@ -157,32 +152,6 @@ export class KvService implements OnModuleDestroy {
     return inMemory();
   }
 
-  /** The in-memory entry, unless it has expired (expired entries are removed when they are looked at). */
-  private live(key: string): Entry | undefined {
-    const entry = this.memory.get(key);
-    if (entry?.expiresAt && entry.expiresAt <= this.now()) {
-      this.memory.delete(key);
-      return undefined;
-    }
-    return entry;
-  }
-
-  /** Write to memory. Every 1000 writes, drop what has expired: keys nobody reads again must not pile up. */
-  private remember(key: string, entry: Entry): void {
-    this.memory.set(key, entry);
-    this.deletedInMemory.delete(key);
-    if (++this.memoryWrites % 1000 !== 0) return;
-    for (const [k, e] of this.memory) if (e.expiresAt && e.expiresAt <= this.now()) this.memory.delete(k);
-  }
-
-  /** Delete from memory. true = there was a live value. The key is noted, so the delete reaches Redis on recovery. */
-  private forget(key: string): boolean {
-    const existed = Boolean(this.live(key));
-    this.memory.delete(key);
-    if (this.client) this.deletedInMemory.add(key);
-    return existed;
-  }
-
   /** Redis answers again: bring it up to date, then switch back to it. Callers that arrive meanwhile wait for the same run. */
   private recover(): Promise<void> {
     this.recovering ??= this.copyMemoryToRedis().finally(() => (this.recovering = undefined));
@@ -192,9 +161,9 @@ export class KvService implements OnModuleDestroy {
   private async copyMemoryToRedis(): Promise<void> {
     if (!this.usingMemory || !this.client) return;
     try {
-      if (this.deletedInMemory.size) await this.client.del(...this.deletedInMemory);
-      for (const [key, entry] of this.memory) {
-        if (!this.live(key)) continue;
+      const { deleted, live } = this.memory.changes();
+      if (deleted.length) await this.client.del(...deleted);
+      for (const [key, entry] of live) {
         if (entry.expiresAt) await this.client.set(key, entry.value, 'PX', entry.expiresAt - this.now());
         else await this.client.set(key, entry.value);
       }
@@ -203,7 +172,6 @@ export class KvService implements OnModuleDestroy {
       return;
     }
     this.memory.clear();
-    this.deletedInMemory.clear();
     this.usingMemory = false;
     if (!this.lastWarningAt) return; // only calls made before the first connection finished: not an outage, nothing to report
     this.lastWarningAt = 0; // the next outage is reported at once

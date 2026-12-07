@@ -7,6 +7,8 @@ description: Start a new backend project from the kit's starter (NestJS, Prisma,
 
 Work in guided mode: you ask, the user decides, you build one small tested step, you show the result. Never build the whole thing in one go.
 
+In a project made from the starter, `AGENTS.md` and `docs/HOW_WE_BUILD.md` (under `backend/` in the full starter) are the rules, and `.claude/commands/` has the steps as commands: `/feature`, `/build`, `/change`, `/race-test`, `/load-test`, `/check-work`. Follow them; the sections below are the same flow.
+
 ## 1. Ask first (one message, numbered, each with your recommendation)
 
 1. Folder and project name.

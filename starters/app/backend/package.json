@@ -20,7 +20,8 @@
     "test": "jest",
     "test:e2e": "jest --config tests/e2e/jest-e2e.json --runInBand",
     "check:specs": "node scripts/check-specs.js",
-    "check": "npm run typecheck && npm run check:specs && npm test"
+    "check:size": "node scripts/check-size.js",
+    "check": "npm run typecheck && npm run check:specs && npm run check:size && npm test"
   },
   "prisma": {
     "schema": "src/common-libs/prisma/schema.prisma",

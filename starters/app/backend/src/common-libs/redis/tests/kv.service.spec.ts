@@ -107,15 +107,6 @@ describe('KvService (in-memory)', () => {
     expect(await kv.get('keep')).toBe('x');
     expect(await kv.delMany([])).toBe(0);
   });
-  it('expired keys that nobody reads again are removed, so memory does not grow for ever', async () => {
-    const own = new KvService(fakeConfig({ 'redis.url': '' }), () => now);
-    const size = () => (own as unknown as { memory: Map<string, unknown> }).memory.size;
-    for (let i = 0; i < 999; i++) await own.set(`short-${i}`, 'x', 10);
-    expect(size()).toBe(999);
-    now += 11;
-    await own.set('the-1000th-write', 'x'); // every 1000 writes the expired ones are dropped
-    expect(size()).toBe(1);
-  });
   it('reports which store is in use', async () => {
     expect(await kv.ping()).toBe('memory');
   });
@@ -202,7 +193,7 @@ describe('KvService (Redis configured)', () => {
     expect(redis.data.get('auth:session:s1')).toBe('0');
     expect(redis.ttls.get('auth:session:s1')).toBe(40_000);
     expect(redis.data.get('forever')).toBe('x');
-    expect((kv as unknown as { memory: Map<string, unknown> }).memory.size).toBe(0); // one store at a time
+    expect((kv as unknown as { memory: { size: number } }).memory.size).toBe(0); // one store at a time
   });
   it('reconnect: an old value still in Redis never wins over a newer one from the outage', async () => {
     redis.up();

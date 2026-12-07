@@ -40,7 +40,8 @@ test('starter: --with-frontend adds the frontend; --no-kit leaves the kit out; -
   assert.match(compose, /^  web:\n[\s\S]*context: \.\/frontend/m);
   assert.doesNotMatch(compose, /# (>>>|<<<) frontend/, 'the markers are for the kit, not for the project');
   assert.ok(fs.existsSync(path.join(dir, 'frontend', 'lib', 'types', 'api.generated.ts')));
-  assert.equal(fs.existsSync(path.join(dir, 'AGENTS.md')), false);
+  assert.equal(fs.existsSync(path.join(dir, '.agents')), false, '--no-kit leaves the kit out');
+  assert.doesNotMatch(fs.readFileSync(path.join(dir, 'AGENTS.md'), 'utf8'), /Golden rules/, 'only the starter\'s own short AGENTS.md');
   const dry = path.join(tmp(), 'dry');
   assert.ok(starter({ target: dry, 'dry-run': true }).written.length > 50);
   assert.equal(fs.existsSync(dry), false);
@@ -103,6 +104,42 @@ test('starter and lite: a spec sits in the tests folder next to the file it test
       assert.ok(fs.existsSync(source) || fs.existsSync(path.join(path.dirname(source), 'index.ts')), `${spec}: nothing named ${path.basename(source)} next to its tests folder`);
     }
   }
+});
+
+test('starter and lite: agent rules, guides and commands ship; without the kit AGENTS.md + CLAUDE.md, with it one section added', () => {
+  const commands = ['feature', 'build', 'change', 'race-test', 'load-test', 'check-work'].map((c) => `.claude/commands/${c}.md`);
+  for (const [opts, api] of [[{}, 'backend/'], [{ lite: true }, '']]) {
+    const bare = path.join(tmp(), 'bare');
+    starter({ target: bare, 'no-kit': true, ...opts });
+    const files = rel(bare, walk(bare));
+    for (const f of [...commands, 'AGENTS.md', 'CLAUDE.md', `${api}docs/HOW_WE_BUILD.md`, `${api}docs/TESTING.md`, `${api}docs/CONCURRENCY.md`, `${api}docs/CPU_HEAVY.md`, `${api}scripts/check-size.js`]) assert.ok(files.includes(f), `${f} missing (${api ? 'full' : 'lite'})`);
+    assert.ok(!files.includes('AGENTS.starter.md'));
+    const agents = fs.readFileSync(path.join(bare, 'AGENTS.md'), 'utf8');
+    assert.match(agents, /^# bare: agent index/);
+    for (const m of agents.match(/`((?:backend\/)?docs\/[A-Z_]+\.md)`/g)) assert.ok(files.includes(m.slice(1, -1)), `AGENTS.md links ${m}, which is not there`);
+    assert.match(fs.readFileSync(path.join(bare, 'CLAUDE.md'), 'utf8'), /@AGENTS\.md/);
+
+    const kit = path.join(tmp(), 'kit');
+    starter({ target: kit, ...opts });
+    const merged = fs.readFileSync(path.join(kit, 'AGENTS.md'), 'utf8');
+    assert.equal(merged.split('## This project (starter)').length, 2, 'the starter section is added once to the kit index');
+    assert.match(merged, /Golden rules/, 'the kit index is kept');
+    assert.ok(merged.split('\n').length < 100, 'the always-loaded index stays small');
+  }
+});
+
+test('starter: the file size check passes on the template and fails on a long file', () => {
+  const dir = path.join(tmp(), 'size');
+  starter({ target: dir, lite: true, 'no-kit': true });
+  const check = () => run(dir, path.join(dir, 'scripts', 'check-size.js'));
+  assert.equal(check().status, 0, check().stderr);
+  fs.writeFileSync(path.join(dir, 'src', 'big.ts'), 'export const x = 1;\n'.repeat(201));
+  const r = check();
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /src\/big\.ts \(202\)/);
+  fs.writeFileSync(path.join(dir, 'src', 'big.spec.ts'), 'export const x = 1;\n'.repeat(400));
+  fs.rmSync(path.join(dir, 'src', 'big.ts'));
+  assert.equal(check().status, 0, 'specs are not counted');
 });
 
 test('starter: sessions, audit fields and the two guides ship, and the README names them', () => {

@@ -14,9 +14,24 @@ npm run start:dev                   # http://localhost:3000/v1/health   docs: /d
 
 | Command | What it does |
 |---|---|
-| `npm run check` | Type check, "every file has a spec" check, unit tests |
+| `npm run check` | Type check, "every file has a spec" and "no file over 200 lines" checks, unit tests |
 | `npm run test:e2e` | Real HTTP requests against the whole app |
 | `npm test -- --watch` | Unit tests again on every save |
+
+## Working with an agent
+
+`AGENTS.md` (and `CLAUDE.md`, which loads it) holds the short rules; `docs/HOW_WE_BUILD.md` holds the full way of working. The flow: the agent reads the code, asks with two or three options, writes a plan, waits for your yes, then builds one slice at a time, test first.
+
+| Command | Use it to |
+|---|---|
+| `/feature <idea>` | start: questions, options with a recommendation, then the plan in `.agents/PLAN.md` |
+| `/build` | build the next slice of the approved plan, spec first, then stop |
+| `/change <new requirement>` | see what it touches and breaks before anything is edited |
+| `/race-test <route or rule>` | prove a rule holds when 20 requests come at once |
+| `/load-test <route>` | p50, p99 and requests per second with autocannon, before and after |
+| `/check-work` | review the change against the rules before calling it done |
+
+The commands are files in `.claude/commands/`; another agent tool can be told to open one and follow it.
 
 ## Where things are
 
@@ -37,6 +52,7 @@ src/
     <name>/                  <name>.controller.ts (thin), <name>.service.ts (rules and data),
                              <name>.module.ts, dto/, tests/
 tests/e2e/                   end-to-end tests
+docs/                        HOW_WE_BUILD.md (start here), TESTING.md, CONCURRENCY.md, CPU_HEAVY.md
 ```
 
 Every answer has the same shape, errors too (`"status": "fail"`):
