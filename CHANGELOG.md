@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.8.0
+
 - Starter, how agents work in a project: both starters ship a short `AGENTS.md` (with the kit: a "This project" section added to the kit's `AGENTS.md`), `docs/HOW_WE_BUILD.md` (read first, ask with options, plan, yes, one slice at a time test first; small files, constants, reuse, no extra layers, ask before breaking anything) and `docs/TESTING.md` (unit, end to end, many requests at once, latency with `npx autocannon`). Slash commands in `.claude/commands/`: `/feature`, `/build`, `/change`, `/race-test`, `/load-test`, `/check-work`. Lite also gets `CONCURRENCY.md` and `CPU_HEAVY.md`.
 - Starter: `npm run check` fails when a source file is longer than 200 lines (`scripts/check-size.js`). `KvService`'s in-memory map moved to `memory-store.ts` to stay under it.
 - Starter, sessions: every login is a row in a new `Session` table and both tokens carry its id, so a user can be signed in on several devices (10 at most). `POST /auth/logout` ends that device's login at once (before: the access token worked until it expired, and every device was signed out). New routes `GET /auth/sessions`, `DELETE /auth/sessions/:id`, `DELETE /auth/sessions`. The refresh token hash moves from the user row to the session row: **upgrading signs every user out once**. The starter's migrations are now one `init` migration (tables and the first admin): a new project starts with one file. A project made from 0.7.0 keeps its own migrations and adds a new one for these columns. Rotation is one database statement, so the same refresh token sent twice at the same moment wins once.
