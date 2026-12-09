@@ -14,5 +14,6 @@ API built from the agent-workflow-kit starter. Read this first, then open only w
 |---|---|
 | Layout, module example, commands | `README.md` |
 | Tests: unit, end to end, parallel, latency | `backend/docs/TESTING.md` |
+| Login, sessions, tokens, passwords; adding an auth piece | `backend/docs/AUTH.md` |
 | Two requests can change the same row | `backend/docs/CONCURRENCY.md` |
 | Big file, import, long calculation | `backend/docs/CPU_HEAVY.md` |

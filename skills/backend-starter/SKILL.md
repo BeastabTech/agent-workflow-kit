@@ -66,6 +66,19 @@ Paths have no `backend/` prefix: `src/common-libs/`, `src/modules/`, `tests/e2e/
 
 The project's `README.md` has the module example, the steps for a changed requirement, and the table of tools for two requests at once. Follow them.
 
+### Full project: auth pieces (ask, then add)
+
+Nothing below is in a new project. When the user's feature touches sign-in, or they ask how auth works, read `backend/docs/AUTH.md` and offer the pieces in one question, each with your recommendation. Add only what they choose: run the command, then the steps it prints, then the checks. Never write these by hand in a NestJS project.
+
+| The user asks for | Run in the project folder |
+|---|---|
+| stay signed in N days, a hard end to every login | `npx @beastab/agent-workflow-kit starter add long-session` |
+| stop password guessing per account | `npx @beastab/agent-workflow-kit starter add login-lockout` |
+| send mail (reset, verify, notices) | `npx @beastab/agent-workflow-kit starter add mail` |
+| forgot / reset password | `npx @beastab/agent-workflow-kit starter add password-reset` (adds `mail`) |
+
+Left out on purpose; say so, do not build them unless the user asks: bot checks and CAPTCHA (the WAF and domain settings handle them), MFA, refresh tokens in cookies, social login. `AUTH.md` has the short answer for each. In an Express project, port a piece by hand with `starters/pieces/<name>/after/` as the reference.
+
 ## 3. Plan the feature, get the yes
 
 Write the plan in `.agents/PLAN.md` (one screen): table and fields, routes with who may call each, the tests you will write, what is out of scope. Ask "Go with this plan?". Set `Status: approved` only after the user's yes.
