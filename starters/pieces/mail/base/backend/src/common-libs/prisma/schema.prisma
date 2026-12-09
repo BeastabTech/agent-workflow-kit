@@ -1,0 +1,53 @@
+// Database schema. After a change: npm run db:migrate:dev <name>
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  ADMIN
+  USER
+}
+
+model User {
+  id           String   @id @default(uuid()) @db.Uuid
+  email        String   @unique
+  passwordHash String
+  name         String
+  role         UserRole @default(USER)
+  // false = the account is switched off: no login, and every signed-in device is refused at once.
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  // Email of who created / last changed the row; "system" for migrations, seeds and jobs.
+  // Filled by common-libs/audit, never from a request body.
+  createdBy    String   @default("system")
+  updatedBy    String   @default("system")
+  sessions     Session[]
+
+  // The users list is read newest first, page by page: this index serves that order.
+  @@index([createdAt(sort: Desc), id(sort: Desc)])
+}
+
+// One row per signed-in device. The access token carries the row's id (`sid`); a request is
+// accepted only while the row exists and is not revoked.
+model Session {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // SHA-256 of this session's current refresh token. Only the newest token is valid, so an old or
+  // stolen one stops working after the next refresh.
+  refreshTokenHash String
+  userAgent String?
+  ip        String?
+  lastActiveAt DateTime @default(now())
+  createdAt DateTime @default(now())
+  revokedAt DateTime? // set = signed out; the row is kept as a record
+
+  // "The active sessions of this user", newest activity first.
+  @@index([userId, revokedAt, lastActiveAt(sort: Desc)])
+}

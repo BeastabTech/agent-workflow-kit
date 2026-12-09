@@ -17,7 +17,10 @@ import { AuthService } from './auth.service';
     }),
   ],
   controllers: [AuthController],
-  providers: [AuthService],
+  // One provider per line: `starter add` pieces each add their own line here.
+  providers: [
+    AuthService,
+  ],
   exports: [AuthService],
 })
 export class AuthModule {}

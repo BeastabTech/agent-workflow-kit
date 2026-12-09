@@ -102,6 +102,38 @@ function expressCopies() {
   );
 }
 
+const FULL_PIECES_DIR = path.resolve(__dirname, '..', 'starters', 'pieces');
+const MIGRATE = 'npm --prefix backend run db:migrate:deploy   (adds its table or column to your database)';
+/**
+ * Building blocks for a full NestJS project (`starter add <piece>` inside it). Each piece folder holds
+ * after/ (every file the piece adds or changes, as it should end up) and base/ (the changed files as
+ * the piece found them). A changed file is merged with `git merge-file --union`: your own edits stay,
+ * and two pieces that add lines at the same place both keep theirs, in any order.
+ */
+const FULL_PIECES = {
+  'long-session': {
+    what: 'stay signed in 30 days (sliding refresh) with a hard end after 90 days (Session.expiresAt)',
+    steps: [MIGRATE, 'Optional in backend/.env: JWT_REFRESH_TOKEN_EXPIRY=30d (the new default), SESSION_ABSOLUTE_DAYS=90.'],
+  },
+  'login-lockout': {
+    what: 'lock one account for 15 minutes after 5 wrong passwords (429), same answer and timing for unknown emails',
+    steps: ['Tune login.lockout in backend/src/common-libs/constants/index.ts if needed (maxFailures, windowMinutes, lockMinutes).'],
+  },
+  mail: {
+    what: 'MailService.enqueue() + an outbox table and worker: retries with backoff, sent once across API copies; development mails are files in MAIL_DIR',
+    steps: [MIGRATE, 'Before real use: replace MAIL_TRANSPORT in backend/src/common-libs/mail/mail.module.ts with your provider (SES, SendGrid, SMTP).'],
+  },
+  'password-reset': {
+    what: 'POST /v1/auth/password/forgot and /reset: one-time 30-minute link (hashed), same answer for unknown emails, reset signs out every device',
+    needs: ['mail'],
+    steps: [
+      MIGRATE,
+      'Set APP_PUBLIC_URL in backend/.env: links point to <APP_PUBLIC_URL>/reset-password?token=...',
+      'With the Next.js app: add a /reset-password page that reads ?token= and posts { token, newPassword }; then `npm --prefix frontend run api:types`.',
+    ],
+  },
+};
+
 const C = 'src/common-libs/';
 /** Building blocks for a lite project: where the files come from, what they need, and the wiring a person or agent does by hand. */
 const PIECES = {
@@ -237,9 +269,15 @@ function small(opts, which) {
 /** Copy one building block into a lite project and say how to wire it. Existing files are never overwritten. */
 function add(opts) {
   const piece = opts.add;
-  if (piece === true || !PIECES[piece]) throw new Error(`Name the piece to add: ${Object.entries(PIECES).map(([k, v]) => `\n  ${k.padEnd(12)} ${v.what}`).join('')}`);
   const target = path.resolve(opts.target && opts.target !== true ? opts.target : '.');
-  if (fs.existsSync(path.join(target, 'backend', 'src', 'common-libs'))) throw new Error('This is a full starter project: it already has every piece (backend/src/common-libs).');
+  const list = (table) => Object.entries(table).map(([k, v]) => `\n  ${k.padEnd(15)} ${v.what}`).join('');
+  if (fs.existsSync(path.join(target, 'backend', 'src', 'common-libs'))) {
+    const backendDeps = (JSON.parse(fs.readFileSync(path.join(target, 'backend', 'package.json'), 'utf8')).dependencies) || {};
+    if (!backendDeps['@nestjs/core']) throw new Error('These pieces are NestJS code. In an Express project, build the same thing by hand with the piece in starters/pieces/<name>/after as the reference.');
+    if (piece === true || !FULL_PIECES[piece]) throw new Error(`Name the piece to add to this full project: ${list(FULL_PIECES)}`);
+    return addToFull(target, piece);
+  }
+  if (piece === true || !PIECES[piece]) throw new Error(`Name the piece to add: ${list(PIECES)}`);
   if (!fs.existsSync(path.join(target, 'src', 'common-libs'))) throw new Error(`${target} is not a lite starter project (no src/common-libs). Run this inside the project, or pass --target <dir>.`);
   const deps = (JSON.parse(fs.readFileSync(path.join(target, 'package.json'), 'utf8')).dependencies) || {};
   if (!deps['@nestjs/core']) throw new Error('These pieces are NestJS code. An Express starter project already has a rate limit (common-libs/rate-limit); add the rest as plain middleware (see its README).');
@@ -268,6 +306,39 @@ function add(opts) {
     pkg.dependencies = Object.fromEntries(Object.entries({ ...pkg.dependencies, ...Object.fromEntries(missing) }).sort(([a], [b]) => a.localeCompare(b)));
     fs.writeFileSync(pkgFile, JSON.stringify(pkg, null, 2) + '\n');
     report.steps.unshift(`npm install   (added to package.json: ${missing.map(([d]) => d).join(', ')})`);
+  }
+  report.steps.push('npm run check && npm run test:e2e');
+  return report;
+}
+
+/** Add a full-project piece (and the pieces it needs). A piece whose new files are all there already is skipped. */
+function addToFull(target, piece) {
+  const report = { target, added: [], merged: [], kept: [], skipped: [], dependencies: {}, steps: [] };
+  for (const name of [...(FULL_PIECES[piece].needs || []), piece]) {
+    const dir = path.join(FULL_PIECES_DIR, name);
+    const files = walk(path.join(dir, 'after')).map((f) => path.relative(path.join(dir, 'after'), f).split(path.sep).join('/'));
+    const isNew = (rel) => !fs.existsSync(path.join(dir, 'base', rel));
+    if (files.filter(isNew).every((rel) => fs.existsSync(path.join(target, rel)))) {
+      report.skipped.push(name);
+      continue;
+    }
+    const missing = files.filter((rel) => !isNew(rel) && !fs.existsSync(path.join(target, rel)));
+    if (missing.length) throw new Error(`${name} changes files this project does not have: ${missing.join(', ')}. Add it by hand, with ${path.join(dir, 'after')} as the reference.`);
+    for (const rel of files) {
+      const dest = path.join(target, rel);
+      if (!isNew(rel)) {
+        // current <- base -> after. --union: where both sides added lines at one place, keep both.
+        require('child_process').execFileSync('git', ['merge-file', '--union', '-q', dest, path.join(dir, 'base', rel), path.join(dir, 'after', rel)]);
+        report.merged.push(rel);
+      } else if (fs.existsSync(dest)) {
+        report.kept.push(rel);
+      } else {
+        fs.mkdirSync(path.dirname(dest), { recursive: true });
+        fs.copyFileSync(path.join(dir, 'after', rel), dest);
+        report.added.push(rel);
+      }
+    }
+    report.steps.push(...FULL_PIECES[name].steps.map((l) => `[${name}] ${l}`));
   }
   report.steps.push('npm run check && npm run test:e2e');
   return report;
@@ -386,13 +457,15 @@ function starter(opts) {
 if (require.main === module) {
   const opts = args(process.argv.slice(2));
   if (opts.help) {
-    process.stdout.write('Usage: starter <dir> [--express] [--lite] [--with-frontend] [--name my-app] [--no-kit] [--force] [--dry-run]\n       starter add <kv|idempotency|auth-header> [--target <dir>]\n');
+    process.stdout.write('Usage: starter <dir> [--express] [--lite] [--with-frontend] [--name my-app] [--no-kit] [--force] [--dry-run]\n       starter add <piece> [--target <dir>]   lite: kv | idempotency | auth-header; full: long-session | login-lockout | mail | password-reset\n');
     process.exit(0);
   }
   try {
     const r = starter(opts);
     if (opts.add) {
-      process.stdout.write(`Added ${r.added.length} file(s)${r.kept.length ? `, kept ${r.kept.length} that were already there` : ''}:\n${r.added.map((f) => `  ${f}`).join('\n')}\n\nWire it in:\n${r.steps.map((l, i) => `  ${i + 1}. ${l}`).join('\n')}\n`);
+      const merged = r.merged ? `, merged ${r.merged.length} changed file(s)` : '';
+      const skipped = r.skipped && r.skipped.length ? `\nAlready in this project: ${r.skipped.join(', ')}.` : '';
+      process.stdout.write(`Added ${r.added.length} file(s)${merged}${r.kept.length ? `, kept ${r.kept.length} that were already there` : ''}:${skipped}\n${[...r.added, ...(r.merged || [])].map((f) => `  ${f}`).join('\n')}\n\n${r.merged ? 'Next' : 'Wire it in'}:\n${r.steps.map((l, i) => `  ${i + 1}. ${l}`).join('\n')}\n`);
     } else {
       const kind = r.kind ? `, ${r.kind}` : r.frontend ? ', with frontend' : ', backend only';
       process.stdout.write(`${opts['dry-run'] ? 'Would create' : 'Created'} ${r.name} in ${r.target}: ${r.written.length} files${kind}${r.kit ? `, workflow kit set up (${r.kit.written} files)` : ''}.\n\nNext:\n${r.next.map((l) => `  ${l}`).join('\n')}\n`);
@@ -403,4 +476,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { starter, safeName, STARTER, LITE, LITE_SHARED, EXPRESS, EXPRESS_LITE, EXPRESS_SHARED, EXPRESS_COPIES, expressCopies, MIRRORED, PIECES };
+module.exports = { FULL_PIECES, FULL_PIECES_DIR, starter, safeName, STARTER, LITE, LITE_SHARED, EXPRESS, EXPRESS_LITE, EXPRESS_SHARED, EXPRESS_COPIES, expressCopies, MIRRORED, PIECES };

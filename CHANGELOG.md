@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- `starter add <piece>` works in full NestJS projects, with four optional auth pieces. The agent offers them and adds one only after the user says yes:
+  - `long-session`: stay signed in 30 days (the refresh token now lasts 30 days and every refresh issues a new one), with a hard end after 90 days (`Session.expiresAt`, `SESSION_ABSOLUTE_DAYS`). Past it, both the access token and the refresh token are refused.
+  - `login-lockout`: 5 wrong passwords within 15 minutes lock that account for 15 minutes (429, even for the right password), counted per account so credential stuffing from many addresses is caught. Unknown emails are counted the same way and run a dummy bcrypt check, so neither the answer nor its timing reveals which emails exist. The lock is temporary, so nobody can lock a user out for good.
+  - `mail`: `MailService.enqueue()` writes to a `MailOutbox` table; `MailWorker` sends due mails with retries and a growing wait, claims each row with one conditional update so several API copies never send a mail twice, and returns mails stuck by a stopped copy. Development mails are text files in `MAIL_DIR`; production plugs a provider into `MAIL_TRANSPORT`.
+  - `password-reset` (adds `mail`): `POST /v1/auth/password/forgot` always answers the same; at most 3 links an hour per account; the token is 32 random bytes stored only as a SHA-256 hash, valid 30 minutes, and a newer link ends older ones. `POST /v1/auth/password/reset` uses the token and changes the password in one transaction (a link works once, even clicked twice at the same moment), then signs out every device and mails a notice.
+  Each piece is a folder in `starters/pieces/<name>` with `after/` (its files) and `base/` (the changed files as it found them). A changed file is merged with `git merge-file --union`, so the project's own edits stay and pieces can be added in any order. A piece already in the project is skipped. Kit tests check every piece alone and all together, and fail when a core file a piece changes moves on without the piece.
+- Full starter: `AuthModule` lists one provider per line, so pieces each add their own line.
+
 - NestJS starters (full and lite): logs are masked. `setupApp` installs `common-libs/logger` (`AppLogger`), so every `new Logger(Name)` line and Nest's own lines go through one masker: values under secret-looking keys (token, password, secret, authorization, cookie, api key) become `[REDACTED]` at any depth, `token=...` and `Bearer ...` inside text and logged URLs are hidden, and emails print as `a***@example.com`. Each line names its service. Lines written while the app starts are buffered until the masking logger is in place. No service code changes.
 
 ## 0.10.0

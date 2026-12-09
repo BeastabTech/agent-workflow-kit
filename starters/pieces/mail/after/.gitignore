@@ -1,0 +1,10 @@
+node_modules/
+dist/
+coverage/
+.env
+.env.local
+.next/
+*.tsbuildinfo
+.DS_Store
+.mail/
+.mail-test/

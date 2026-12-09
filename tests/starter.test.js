@@ -6,7 +6,7 @@ const os = require('os');
 const path = require('path');
 const { spawnSync } = require('child_process');
 const { ROOT } = require('./helpers');
-const { starter, safeName, STARTER, LITE, LITE_SHARED, EXPRESS, EXPRESS_LITE, EXPRESS_SHARED, EXPRESS_COPIES, expressCopies, MIRRORED, PIECES } = require('../scripts/starter-project');
+const { FULL_PIECES, FULL_PIECES_DIR, starter, safeName, STARTER, LITE, LITE_SHARED, EXPRESS, EXPRESS_LITE, EXPRESS_SHARED, EXPRESS_COPIES, expressCopies, MIRRORED, PIECES } = require('../scripts/starter-project');
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'awk-starter-'));
 const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(dir, e.name)) : [path.join(dir, e.name)]));
@@ -255,7 +255,7 @@ test('add: says what exists for an unknown piece, and refuses a folder that is n
   assert.throws(() => starter({ add: 'kv', target: tmp() }), /not a lite starter project/);
   const full = path.join(tmp(), 'full');
   starter({ target: full, 'no-kit': true });
-  assert.throws(() => starter({ add: 'kv', target: full }), /already has every piece/);
+  assert.throws(() => starter({ add: 'kv', target: full }), /add to this full project[\s\S]*long-session/); // a full project gets the full pieces
   for (const p of Object.values(PIECES)) for (const f of p.files) assert.ok(fs.existsSync(path.join(p.from, f)), `${f} is listed in a piece but missing`);
 });
 
@@ -389,5 +389,75 @@ test('express: the CLI prints the full next steps; NestJS pieces are refused in 
   const r = run(tmp(), path.join(ROOT, 'bin', 'agent-workflow-kit.js'), 'starter', dir, '--express', '--no-kit');
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /Express 5, backend only[\s\S]*npm run setup[\s\S]*9229[\s\S]*test:e2e/);
-  assert.throws(() => starter({ add: 'kv', target: dir }), /full starter project/);
+  assert.throws(() => starter({ add: 'kv', target: dir }), /NestJS code/);
+});
+
+// ---- full-project pieces (starters/pieces/<name>/{base,after}) ----
+
+const pieceFiles = (name, kind) => {
+  const root = path.join(FULL_PIECES_DIR, name, kind);
+  return fs.existsSync(root) ? rel(root, walk(root)) : [];
+};
+/** Where a project file of the full starter lives in this repository. */
+const templateOf = (projectPath) => (projectPath === '.gitignore' ? path.join(STARTER, 'gitignore') : path.join(STARTER, projectPath));
+/** The lines a piece adds to one file: in after/, not in base/. */
+const addedLines = (name, file) => {
+  const base = new Set(fs.readFileSync(path.join(FULL_PIECES_DIR, name, 'base', file), 'utf8').split('\n'));
+  return fs.readFileSync(path.join(FULL_PIECES_DIR, name, 'after', file), 'utf8').split('\n').filter((l) => l.trim() && !base.has(l));
+};
+const hasGit = spawnSync('git', ['--version']).status === 0;
+
+test('full pieces: each folder is complete, and needs only pieces that exist', () => {
+  assert.deepEqual(Object.keys(FULL_PIECES).sort(), fs.readdirSync(FULL_PIECES_DIR).sort());
+  for (const [name, piece] of Object.entries(FULL_PIECES)) {
+    assert.ok(piece.what && piece.steps.length, `${name}: what and steps`);
+    for (const need of piece.needs || []) assert.ok(FULL_PIECES[need], `${name} needs ${need}`);
+    const after = pieceFiles(name, 'after');
+    for (const f of pieceFiles(name, 'base')) assert.ok(after.includes(f), `${name}: base/${f} has no after/ twin`);
+    assert.ok(after.some((f) => /\.spec\.ts$/.test(f)), `${name} brings tests`);
+  }
+});
+
+test('full pieces: base/ equals the starter today (or the piece it needs), so a core change cannot silently break a merge', () => {
+  for (const [name, piece] of Object.entries(FULL_PIECES)) {
+    for (const f of pieceFiles(name, 'base')) {
+      const from = (piece.needs || []).map((n) => path.join(FULL_PIECES_DIR, n, 'after', f)).find((x) => fs.existsSync(x)) ?? templateOf(f);
+      assert.equal(fs.readFileSync(path.join(FULL_PIECES_DIR, name, 'base', f), 'utf8'), fs.readFileSync(from, 'utf8'), `${name}/base/${f} drifted from ${path.relative(ROOT, from)}: rebuild the piece on the current starter`);
+    }
+  }
+});
+
+test('full pieces: each one alone, and all together in two orders, merge without conflict and keep every added line', { skip: !hasGit && 'git not found' }, () => {
+  const orders = [...Object.keys(FULL_PIECES).map((n) => [n]), Object.keys(FULL_PIECES), [...Object.keys(FULL_PIECES)].reverse()];
+  for (const order of orders) {
+    const dir = path.join(tmp(), 'full-' + order.join('-'));
+    starter({ target: dir, 'no-kit': true });
+    const applied = new Set();
+    for (const name of order) {
+      const r = starter({ add: name, target: dir });
+      for (const n of [...(FULL_PIECES[name].needs || []), name]) applied.add(n);
+      assert.match(r.steps.join('\n'), /npm run check && npm run test:e2e$/);
+    }
+    for (const name of applied) {
+      for (const f of pieceFiles(name, 'after')) {
+        const text = fs.readFileSync(path.join(dir, f), 'utf8');
+        assert.doesNotMatch(text, /^(<<<<<<<|>>>>>>>)/m, `${order}: conflict in ${f}`);
+        if (fs.existsSync(path.join(FULL_PIECES_DIR, name, 'base', f))) for (const line of addedLines(name, f)) assert.ok(text.includes(line), `${order}: ${f} lost "${line.trim()}" of ${name}`);
+      }
+    }
+    const again = starter({ add: order[order.length - 1], target: dir });
+    assert.ok(again.skipped.includes(order[order.length - 1]), 'adding a piece twice changes nothing');
+  }
+});
+
+test('add: full pieces only in full NestJS projects, lite pieces only in lite ones; the error lists what fits', () => {
+  const full = path.join(tmp(), 'full-only');
+  starter({ target: full, 'no-kit': true });
+  assert.throws(() => starter({ add: 'kv', target: full }), /long-session[\s\S]*password-reset/);
+  const lite = path.join(tmp(), 'lite-only');
+  starter({ target: lite, lite: true, 'no-kit': true });
+  assert.throws(() => starter({ add: 'password-reset', target: lite }), /kv[\s\S]*auth-header/);
+  const express = path.join(tmp(), 'express-full');
+  starter({ target: express, express: true, 'no-kit': true });
+  assert.throws(() => starter({ add: 'mail', target: express }), /NestJS code/);
 });
