@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.11.0
+
 - `starter add <piece>` works in full NestJS projects, with four optional auth pieces. The agent offers them and adds one only after the user says yes:
   - `long-session`: stay signed in 30 days (the refresh token now lasts 30 days and every refresh issues a new one), with a hard end after 90 days (`Session.expiresAt`, `SESSION_ABSOLUTE_DAYS`). Past it, both the access token and the refresh token are refused.
   - `login-lockout`: 5 wrong passwords within 15 minutes lock that account for 15 minutes (429, even for the right password), counted per account so credential stuffing from many addresses is caught. Unknown emails are counted the same way and run a dummy bcrypt check, so neither the answer nor its timing reveals which emails exist. The lock is temporary, so nobody can lock a user out for good.
