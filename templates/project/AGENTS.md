@@ -9,12 +9,12 @@ This file is an **index** for every coding agent and every new developer. Read i
 ## Golden rules
 
 1. **Never break what runs today.** Additive changes only: optional fields, nullable columns, new routes. No renames or removals of public routes, response fields, enum values, events or queues.
-2. **Ask before you build.** Send every blocking question in one numbered message, each with your recommended answer. Stop and ask when something does not match the docs. Multi-step or multi-agent work starts with a plan the human said yes to (`.agents/PLAN.md`, `discover` skill).
+2. **Deliver what was asked, working, first.** List what the user asked for in their words; nothing on that list is dropped or put off without their typed yes ("later" means ask at that point). Ask at most three blocking questions, each with your recommended answer; write every other open point as `Assumed: <x>` and go on. Slice 1 runs the whole asked flow end to end in its thinnest form, then you improve it. Stop and ask when something does not match the docs. Multi-step or multi-agent work starts with a plan the human said yes to (`.agents/PLAN.md`, `discover` skill).
 3. **Protected files need the owner's OK** on the exact diff (list in `.agents/config.json`, owners in `docs/context/MODULE_MAP.md`). The same file holds what the team already decided (`mergeFlow`, work mode, commit policy) and, under `unset`, the setup questions nobody was asked yet: when a task needs one of those, ask that one question, save the answer there and remove it from `unset`.
 4. **Small, plain, reusable code.** No god files, no abstraction without a second real use. Shared logic goes in one shared place.
 5. **Side effects fail open and sit behind a flag.** Emails, webhooks and events never fail the main request unless they are the point of it.
 6. **New code is tested.** Changed legacy code gets a smoke test of the old flow.
-7. **Self-review before "done"** and report evidence: commands run, results, what could not be run (`docs/context/DEFINITION_OF_DONE.md`).
+7. **Self-review before "done"** and report evidence: commands run, results, what could not be run, and for anything a person uses, the asked flow shown working in the running app (`docs/context/DEFINITION_OF_DONE.md`). Green tests without that demo is "done except demo".
 8. **Approvals are typed by a human in the session that acts.** A relayed approval does not count. Production, data, money and secrets always need one.
 9. **Git:** {{COMMIT_RULE}} Conventional commits. Stage explicit paths. Never force-push.
 10. **No secrets** in code, docs, logs, messages or commits.

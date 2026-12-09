@@ -1,5 +1,7 @@
 ## Closeout: <feature>
 - Verdict: ready | ready except <n> items | not ready
+- Asked vs delivered: <# requirement (user's words) — delivered (evidence) | deferred (their yes, quoted) | MISSING>
+- Demo: <role · data · steps → seen (screenshot path or request/response)>  (or "not run — <why>": verdict is then "ready except demo")
 - Parts checked: <1 name · 2 name · ...>
 - Verified:
   - `<command>` → <result line>

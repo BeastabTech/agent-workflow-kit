@@ -9,7 +9,7 @@ Follow every step and report honestly which ones ran.
 
 ## Before editing
 
-0. **Ask first.** List assumptions and questions in one numbered message, each with your recommendation. Wait on blocking ones. Stop and ask when something unexpected shows up.
+0. **Ask first, briefly.** List your assumptions (`Assumed: <x>`) and at most three blocking questions in one numbered message, each with your recommendation. Wait on blocking ones. Stop and ask when something unexpected shows up.
 1. **Read context:** `AGENTS.md`, the area's feature file, the owner in `docs/context/MODULE_MAP.md`, `.claude/rules/never-break.md`.
 2. **Impact search** for every function, route, field, enum value, event, queue, env var or file you touch:
    ```bash

@@ -128,6 +128,33 @@ test('relative links in tracked markdown point to files that exist', () => {
   }
 });
 
+// Working first: what the user asked for is listed and never silently cut, slice 1 is the whole flow,
+// questions are capped, and "done" needs a demo. A later edit that drops one of these fails here.
+test('working-first rules stay in the templates, skills and starters', () => {
+  const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
+  const has = (f, re) => assert.match(read(f), re, `${f}: lost ${re}`);
+  has('templates/project/.agents/PLAN.md', /## Requirements \(the user's words\)/);
+  has('templates/project/.agents/PLAN.md', /## Demo/);
+  has('templates/project/AGENTS.md', /at most three blocking questions/);
+  has('templates/project/AGENTS.md', /Slice 1 runs the whole asked flow/);
+  has('templates/project/AGENTS.md', /done except demo/);
+  has('templates/presets/AGENTS.compact.md', /At most three blocking questions/);
+  has('templates/project/docs/context/DEFINITION_OF_DONE.md', /Asked vs delivered/);
+  has('templates/project/docs/context/DEFINITION_OF_DONE.md', /done except demo/);
+  has('skills/discover/SKILL.md', /## 2\. List what was asked/);
+  has('skills/discover/SKILL.md', /Never more than three open questions/);
+  has('skills/closeout/SKILL.md', /asked vs delivered/);
+  has('skills/closeout/SKILL.md', /Demo walkthrough/);
+  for (const f of ['starters/app/backend/docs/HOW_WE_BUILD.md', 'starters/express/backend/docs/HOW_WE_BUILD.md', 'starters/express-lite/docs/HOW_WE_BUILD.md']) {
+    has(f, /Slice 1 is the whole asked flow/);
+    has(f, /done except demo/);
+  }
+  // The old rule asked for every blocking question at once; it must not come back next to the cap.
+  for (const f of ['templates/project/AGENTS.md', 'templates/presets/AGENTS.compact.md', 'templates/project/.claude/rules/working-agreement.md']) {
+    assert.doesNotMatch(read(f), /(every|all) blocking questions?/i, `${f}: old "ask every question" rule is back`);
+  }
+});
+
 test('package.json and plugin.json share one version', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
   const plugin = JSON.parse(fs.readFileSync(path.join(ROOT, '.claude-plugin', 'plugin.json'), 'utf8'));

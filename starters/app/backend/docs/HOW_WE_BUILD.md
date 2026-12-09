@@ -7,11 +7,11 @@ Paths below start at the API folder: `backend/` in the full starter, the project
 ## The flow for every feature or change
 
 1. **Read first.** Find what already exists for the job: `src/common-libs/` (each folder has an `index.ts`), the closest module in `src/modules/`, `common-libs/constants`. Reuse before you write.
-2. **Ask, with options.** One message: what you understood, the open questions (numbered), and two or three ways to build it, each with its cost, and the one you recommend. Wait for the answer.
-3. **Plan, get the yes.** One screen: tables and fields, routes and who may call each, rules, the tests you will write, what is out of scope. Build nothing before the yes.
-4. **Build one slice at a time, test first.** Spec red, code, spec green, then the next slice. After each slice: what changed (files), the test line, what is next.
-5. **Prove it.** `npm run check && npm run test:e2e`. Add a parallel test when two requests can collide, a latency number when speed matters (`TESTING.md`).
-6. **Report.** What you built, what you chose without asking and why, what is not done.
+2. **Ask, with options.** One message: what you understood, every thing the user asked for (in their words), at most three open questions (numbered, each with your recommended answer), every other open point as `Assumed: <x>`, and two or three ways to build it, each with its cost, and the one you recommend. Wait for the answer.
+3. **Plan, get the yes.** One screen: what was asked (each item gets a slice), tables and fields, routes and who may call each, rules, the tests you will write, the demo, what is out of scope (only what the user did not ask for). Build nothing before the yes. Nothing the user asked for is dropped or put off without their typed yes.
+4. **Build one slice at a time, test first.** Slice 1 is the whole asked flow working end to end in its thinnest form (for tickets: create, see availability, hold, buy); hardening and extras come after. Spec red, code, spec green, then the next slice. After each slice: what changed (files), the test line, what is next.
+5. **Prove it.** `npm run check && npm run test:e2e`. Add a parallel test when two requests can collide, a latency number when speed matters (`TESTING.md`). Then run the app with demo data and walk the asked flow as each role; green tests without that walk is "done except demo".
+6. **Report.** Each thing the user asked for: delivered (evidence) or deferred (their yes). What you chose without asking and why, what is not done.
 
 A change that is obvious and small (a typo, a renamed variable, one field the plan already named): do it and say what you did.
 
