@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- NestJS starters (full and lite): logs are masked. `setupApp` installs `common-libs/logger` (`AppLogger`), so every `new Logger(Name)` line and Nest's own lines go through one masker: values under secret-looking keys (token, password, secret, authorization, cookie, api key) become `[REDACTED]` at any depth, `token=...` and `Bearer ...` inside text and logged URLs are hidden, and emails print as `a***@example.com`. Each line names its service. Lines written while the app starts are buffered until the masking logger is in place. No service code changes.
+
 ## 0.10.0
 
 - Express full starter: `starter <dir> --express [--with-frontend]` creates the full starter's API on plain Express 5 and zod, with no decorators or dependency injection: the same routes and answers, Prisma schema and migrations, seed, Docker setup, end-to-end tests and Next.js frontend. JWT access and refresh tokens with rotation and reuse detection, signed-in devices (`SessionService`, cached in `KvService` with Redis or memory), roles, per-address and per-route rate limits, `idempotent()`, audit fields, `/docs`. A route's protection is middleware on that route: `guard(UserRole.ADMIN)`, `limit('login')`, `idempotent(kv, ...)`. `backend/openapi.json` is written by hand; an end-to-end test fails when a path in it is not a real route, and a kit test compares it with the routes files. Files shared with the NestJS backend or with express-lite are copies, and a test keeps them equal.

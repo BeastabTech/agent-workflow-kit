@@ -50,6 +50,7 @@ const LITE_SHARED = [
   'docs/HOW_WE_BUILD.md', 'docs/TESTING.md', 'docs/CONCURRENCY.md', 'docs/CPU_HEAVY.md',
   'src/common-libs/api-response/index.ts', 'src/common-libs/api-response/response-dto.ts', 'src/common-libs/api-response/response.interceptor.ts',
   'src/common-libs/bootstrap/index.ts', 'src/common-libs/bootstrap/main.ts',
+  'src/common-libs/logger/index.ts', 'src/common-libs/logger/app-logger.ts', 'src/common-libs/logger/masker.ts', 'src/common-libs/logger/tests/masker.spec.ts', 'src/common-libs/logger/tests/app-logger.spec.ts',
   'src/common-libs/cors/index.ts', 'src/common-libs/cors/config.ts',
   'src/common-libs/swagger/index.ts', 'src/common-libs/swagger/swagger.service.ts',
   'src/common-libs/validation/index.ts', 'src/common-libs/validation/validationPipe.ts',

@@ -1,6 +1,6 @@
 // End-to-end: real HTTP requests against the whole app and a real Postgres.
 // These tests cover what unit specs cannot: routing, guards in order, validation, the response shape.
-import { INestApplication } from '@nestjs/common';
+import { INestApplication, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { Test } from '@nestjs/testing';
@@ -339,5 +339,22 @@ describe('rate limit', () => {
     expect(last.status).toBe(429);
     expect(Number(last.headers['retry-after'])).toBeGreaterThan(0);
     expect(last.body).toMatchObject({ statusCode: 429, status: 'fail' });
+  });
+});
+
+describe('logs (setupApp installs the masking logger)', () => {
+  it('every Logger(Name) line names its service and hides tokens and full emails', () => {
+    const lines: string[] = [];
+    const out = jest.spyOn(process.stdout, 'write').mockImplementation((chunk: unknown) => (lines.push(String(chunk)), true));
+    try {
+      new Logger('ProbeService').log('reset link for amy@example.com: token=abc123secret');
+    } finally {
+      out.mockRestore();
+    }
+    const text = lines.join('');
+    expect(text).toContain('[ProbeService]');
+    expect(text).toContain('a***@example.com');
+    expect(text).not.toContain('abc123secret');
+    expect(text).not.toContain('amy@example.com');
   });
 });

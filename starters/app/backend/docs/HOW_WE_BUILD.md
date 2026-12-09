@@ -29,6 +29,7 @@ A change that is obvious and small (a typo, a renamed variable, one field the pl
 - **Constants, not magic numbers.** Times, limits, sizes, key names: in `common-libs/constants/index.ts` with a default, read with `config.get('group.name')`. An environment variable only when a deployment may need another value; then also in `.env.example` and the environment check.
 - **Reuse.** Lists use `common-libs/utils/pagination`; errors are Nest exceptions; handlers return plain data (the interceptor wraps it); calls to other services go through one `CircuitBreaker` each.
 - **No over-engineering.** No interface, base class, factory or generic helper until a second real use exists. No option nobody asked for. Plain code that a new person reads once and understands.
+- **Logs.** `private readonly logger = new Logger(MyService.name)`. setupApp installs `common-libs/logger`, which masks every line: tokens, secrets and full emails never reach a log, and each line names its service. Never log a token or password on purpose anyway.
 - **Comments say why**, not what. A file starts with one short comment saying what it is for.
 - **Thin controllers.** Routes, DTOs and guards in the controller; every rule in the service, where a spec can reach it.
 

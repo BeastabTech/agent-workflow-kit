@@ -4,6 +4,7 @@ import { NestFactory } from '@nestjs/core';
 import helmet from 'helmet';
 import { AppModule } from '../../app.module';
 import { CorsService } from '../cors';
+import { AppLogger } from '../logger';
 import { SwaggerService } from '../swagger';
 import { ValidationPipeCustom } from '../validation';
 
@@ -14,6 +15,8 @@ import { ValidationPipeCustom } from '../validation';
  */
 export const setupApp = <T extends INestApplication>(app: T): T => {
   const config = app.get(ConfigService);
+  // Every Logger(Name) line, and Nest's own, is masked from here on: no token or full email in a log.
+  app.useLogger(new AppLogger());
   // Behind a proxy every request arrives from the proxy's address, so rate limits would count all
   // callers as one. Trusting exactly that many hops makes req.ip the caller's address again.
   const hops = config.get<number>('app.trustProxyHops') ?? 0;
@@ -27,7 +30,8 @@ export const setupApp = <T extends INestApplication>(app: T): T => {
   return app;
 };
 
-export const configureApp = async () => setupApp(await NestFactory.create(AppModule));
+// bufferLogs: lines written while the app starts wait for the masking logger instead of printing raw.
+export const configureApp = async () => setupApp(await NestFactory.create(AppModule, { bufferLogs: true }));
 
 export const bootstrap = async () => {
   try {
