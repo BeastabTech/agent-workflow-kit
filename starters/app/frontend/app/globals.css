@@ -2,6 +2,81 @@
 @tailwind components;
 @tailwind utilities;
 
-body {
-  @apply bg-zinc-50 text-zinc-900 antialiased;
+/*
+ * Theme: the only place with colour values. Channels are "R G B" so Tailwind can add opacity
+ * (`bg-accent/10`). Change the brand: --accent, --accent-strong, --accent-ink in both blocks.
+ * Text roles keep WCAG AA contrast on page and surface (4.5:1); check again after changing them.
+ */
+:root {
+  color-scheme: light;
+  --page: 245 248 242;
+  --surface: 255 255 255;
+  --sunken: 238 244 236;
+  --line: 220 232 217;
+  --ink: 7 17 13;
+  --muted: 75 91 107;
+  --faint: 98 112 130;
+  --accent: 21 128 61;
+  --accent-strong: 22 101 52;
+  --accent-ink: 255 255 255;
+  --danger: 190 18 60;
+  --success: 4 120 87;
+  --warning: 180 83 9;
+  --info: 29 78 216;
+  --scrim: 7 17 13;
+}
+
+html.dark {
+  color-scheme: dark;
+  --page: 9 15 29;
+  --surface: 13 20 36;
+  --sunken: 23 34 58;
+  --line: 38 50 74;
+  --ink: 241 245 249;
+  --muted: 164 177 196;
+  --faint: 125 141 163;
+  --accent: 34 197 94;
+  --accent-strong: 74 222 128;
+  --accent-ink: 5 46 22;
+  --danger: 251 113 133;
+  --success: 52 211 153;
+  --warning: 251 191 36;
+  --info: 96 165 250;
+  --scrim: 0 0 0;
+}
+
+@layer base {
+  body {
+    @apply min-h-dvh bg-page font-sans text-ink antialiased;
+  }
+  * {
+    @apply border-line;
+  }
+  :focus-visible {
+    @apply outline outline-2 outline-offset-2 outline-accent;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+/*
+ * Tables become cards on phones (no sideways scrolling). <Table> adds `table-cards`; each <Td label="Email">
+ * shows its label above the value; <Td primary> is the card title; a cell without a label (actions) spans the card.
+ */
+@media (max-width: 767.98px) {
+  .table-cards thead { display: none; }
+  .table-cards tbody { display: flex; flex-direction: column; gap: 0.625rem; padding: 0.75rem; }
+  .table-cards tbody > tr { @apply grid grid-cols-2 gap-x-4 gap-y-2.5 rounded-2xl border border-line bg-page/60 p-4; }
+  .table-cards tbody > tr > td { @apply flex min-w-0 flex-col items-start gap-0.5 border-0 p-0; }
+  .table-cards tbody > tr > td[data-label]::before { content: attr(data-label); @apply font-mono text-[10px] uppercase tracking-[0.12em] text-faint; }
+  .table-cards tbody > tr > td[data-primary],
+  .table-cards tbody > tr > td:not([data-label]) { grid-column: 1 / -1; }
+  .table-cards tbody > tr > td[data-primary]::before { content: none; }
+  .table-cards tbody > tr > td:empty { display: none; }
 }

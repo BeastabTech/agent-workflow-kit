@@ -1,21 +1,17 @@
 'use client';
 
-import { useAuth } from '@/components/providers/auth-provider';
-import { Button } from '@/components/ui/button';
+import { Menu } from 'lucide-react';
+import { LogoMark } from './sidebar';
 
-export function Header() {
-  const { user, logout } = useAuth();
+/** Phones only: the bar on top with the menu button. On a desktop the sidebar is always there. */
+export function Header({ onMenu }: { onMenu: () => void }) {
   return (
-    <header className="flex h-14 items-center justify-between border-b border-zinc-200 bg-white px-6">
-      <span className="font-semibold">__APP_NAME__</span>
-      <div className="flex items-center gap-3 text-sm">
-        <span className="text-zinc-600">
-          {user?.name} · {user?.role}
-        </span>
-        <Button variant="outline" onClick={logout}>
-          Sign out
-        </Button>
-      </div>
+    <header className="fixed inset-x-0 top-0 z-30 flex h-14 items-center gap-3 border-b border-line bg-page/90 px-3 backdrop-blur md:hidden">
+      <button type="button" aria-label="Open menu" onClick={onMenu} className="flex h-11 w-11 items-center justify-center rounded-xl text-ink hover:bg-sunken">
+        <Menu size={20} aria-hidden />
+      </button>
+      <LogoMark size="sm" />
+      <span className="font-bold text-ink">__APP_NAME__</span>
     </header>
   );
 }

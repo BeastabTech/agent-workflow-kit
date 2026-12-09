@@ -72,7 +72,7 @@ backend/docs/                   HOW_WE_BUILD.md (start here), TESTING.md, CONCUR
 
 ## Frontend (only when the project has a `frontend/` folder)
 
-Next.js 14, React 18, Tailwind. `npm run dev:frontend` serves http://localhost:3001; sign in with a demo user.
+Next.js 14, React 18, Tailwind, lucide-react icons. `npm run dev:frontend` serves http://localhost:3001; sign in with a demo user. Light and dark mode; works from a 360 px phone up. Colours are theme roles in `app/globals.css`: change the brand there.
 
 ```
 frontend/
@@ -81,18 +81,19 @@ frontend/
   app/dashboard/page.tsx        home: who you are, rename yourself
   app/dashboard/users/page.tsx  admin screen: list, add, change role, delete (the pattern to copy)
   components/providers/         auth-provider (who is signed in), query-provider (data cache)
-  components/layout/            header, sidebar (add a menu line here for a new page)
-  components/ui/                button, input, card, table
+  components/layout/            sidebar (add a menu line here for a new page), phone top bar
+  components/ui/                Page, PageHeader, Panel, Stat, Button, Field, Table, Badge, Tabs, Sheet, ConfirmDialog, states
+  docs/HOW_WE_BUILD_UI.md       the look, the pieces, the rules (read before any screen)
   lib/api-client.ts             every backend call, one function each
   lib/types/api.ts              names for the backend's shapes
   lib/types/api.generated.ts    written by a command, never by hand
   lib/token.ts                  where the two login tokens are kept
-  tests/                        api client, token, login page, users page
+  tests/                        api client, token, login page, users page, ui pieces, ui rules
 ```
 
 **Keeping both sides in sync.** After any backend change to a route or DTO: `npm --prefix frontend run api:types`. It rebuilds `backend/openapi.json` from the backend code and regenerates the frontend types, so a renamed or removed field becomes a type error in the frontend. `npm run check` fails when someone forgot.
 
-**Add a screen:** endpoint in the backend first, `api:types`, one function in `lib/api-client.ts`, a test in `frontend/tests/`, then `app/dashboard/<name>/page.tsx` and a line in `components/layout/sidebar.tsx`.
+**Add a screen:** endpoint in the backend first, `api:types`, one function in `lib/api-client.ts`, a test in `frontend/tests/`, then `app/dashboard/<name>/page.tsx` built from the pieces in `components/ui` (see `frontend/docs/HOW_WE_BUILD_UI.md`) and a line in `components/layout/sidebar.tsx`.
 
 `npm run docker:full` also builds and runs the web app in Docker on port 3001. The API address is written into the frontend at build time (`NEXT_PUBLIC_API_URL` in `docker-compose.yml`): it is the address the browser uses, and changing it needs a rebuild.
 
