@@ -6,6 +6,7 @@ description: Build distinctive, production-grade web UI that fits the product - 
 # Frontend design
 
 ## 1. Direction before code
+- In a project made with the kit's starter (`frontend/docs/HOW_WE_BUILD_UI.md` exists): that file is the design system. Use its colour roles and the pieces in `components/ui`; add a missing piece there with a test, never a one-off style in a page. Its rules test runs in `npm run check`.
 - Read the project's design rules (design-system doc, tokens, existing components). Reuse primitives before writing new ones.
 - No design system yet? Pick one direction in a sentence (for example "calm, dense, data-first" or "bold editorial, big type") and define tokens: colour roles (background, surface, text, muted, accent, danger, success), type scale, spacing scale, radius, shadow. Light and dark.
 - Avoid the generic look: default fonts everywhere, purple gradients, everything centred, every card the same.

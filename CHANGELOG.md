@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Starter web app (`--with-frontend`) has a real look and UI rules, modelled on a production admin panel:
+  - **Theme.** Colour roles (`page`, `surface`, `sunken`, `line`, `ink`, `muted`, `faint`, `accent`, `danger`, `success`, `warning`, `info`, `scrim`) are CSS variables in `app/globals.css`, with a light set and a dark set; the brand is three variables. Light and dark mode: a switch in the menu, the system setting until the user picks, and no flash on load. Inter for text, Bebas Neue for titles, DM Mono for labels, served by the app itself (`next/font`).
+  - **Pieces** in `components/ui`: `Page`, `PageHeader`, `Panel`, `Stat`, `Button` (variants, `busy`, 44 px), `Field`/`Input`/`Select`/`Textarea`, `Table` (one card per row on phones), `Badge`, `Tabs`, `Sheet` (bottom sheet on phones, Esc, focus in and back), `ConfirmDialog`, `LoadingState`/`ErrorState`/`EmptyState`. One new dependency: `lucide-react` for icons.
+  - **Layout.** Sidebar with grouped links and icons, the signed-in user and their role, the theme switch and sign out; on phones a top bar and a drawer.
+  - **Screens.** Login (brand panel and form, show/hide password), home (header with account stats, rename, account details), users (add in a sheet, role select, delete through a confirm dialog instead of `window.confirm`, loading, error with retry and empty states), 404.
+  - **Rules.** `frontend/docs/HOW_WE_BUILD_UI.md`: the look, which piece for what, the page template, phone-first rules, words and access, and the check before "done". `tests/ui-rules.test.ts` fails on raw Tailwind palette colours, hex or `rgb()` in components, colour in inline styles, browser dialogs, and a dashboard page without `Page` and `PageHeader`. The project index, the README, the `backend-starter` and `frontend-design` skills point to it, and a kit test keeps the template itself within the rules.
+
 ## 0.12.0
 
 - Working first: the kit now delivers what was asked, working, before it improves it. Seen in a real run: lots of questions, a plan that quietly left out the part the user said to "discuss later", and 300 green tests on a feature that could not be used in the demo.

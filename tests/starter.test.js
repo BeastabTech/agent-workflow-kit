@@ -461,3 +461,21 @@ test('add: full pieces only in full NestJS projects, lite pieces only in lite on
   starter({ target: express, express: true, 'no-kit': true });
   assert.throws(() => starter({ add: 'mail', target: express }), /NestJS code/);
 });
+
+// ---- frontend look and rules (starters/app/frontend) ----
+
+test('frontend: the UI rules doc, its rules test and the theme ship with the starter; the template itself keeps the rules', () => {
+  const fe = path.join(STARTER, 'frontend');
+  for (const f of ['docs/HOW_WE_BUILD_UI.md', 'tests/ui-rules.test.ts', 'tests/ui-components.test.tsx', 'app/globals.css', 'lib/theme.ts']) assert.ok(fs.existsSync(path.join(fe, f)), `${f} missing`);
+  const css = fs.readFileSync(path.join(fe, 'app/globals.css'), 'utf8');
+  for (const role of ['page', 'surface', 'sunken', 'line', 'ink', 'muted', 'faint', 'accent', 'danger', 'scrim']) assert.equal(css.match(new RegExp(`--${role}:`, 'g'))?.length, 2, `--${role} needs a light and a dark value`);
+  // Same checks as the starter's tests/ui-rules.test.ts, so the kit's own template cannot drift (the kit never installs it).
+  const palette = /\b(?:bg|text|border|ring|from|via|to)-(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|green|emerald|blue|indigo|violet|purple|pink|rose|white|black)(?:-\d{2,3})?\b/;
+  for (const f of rel(fe, walk(fe)).filter((x) => /^(app|components)\/.*\.tsx?$/.test(x))) {
+    const text = fs.readFileSync(path.join(fe, f), 'utf8');
+    assert.doesNotMatch(text, palette, `${f}: raw palette colour`);
+    assert.doesNotMatch(text, /#[0-9a-fA-F]{3,8}\b/, `${f}: hex colour`);
+    assert.doesNotMatch(text, /\bwindow\.(?:confirm|alert|prompt)\(/, `${f}: browser dialog`);
+  }
+  assert.match(fs.readFileSync(path.join(STARTER, 'AGENTS.starter.md'), 'utf8'), /frontend\/docs\/HOW_WE_BUILD_UI\.md/);
+});

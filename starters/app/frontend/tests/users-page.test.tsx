@@ -22,7 +22,6 @@ describe('users page', () => {
   beforeEach(() => {
     current = row(1, 'ADMIN');
     api.listUsers.mockResolvedValue({ items: [row(1, 'ADMIN'), row(2)], nextCursor: null });
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
   });
 
   it('tells a plain user the page is for admins and loads nothing', () => {
@@ -36,16 +35,19 @@ describe('users page', () => {
     expect(await screen.findByText('u2@example.org')).toBeInTheDocument();
     expect(screen.getAllByRole('row')).toHaveLength(3); // header + 2 users
   });
-  it('adds a user and reloads the list', async () => {
+  it('adds a user from the sheet, closes it and reloads the list', async () => {
     api.createUser.mockResolvedValue(row(3));
     show();
     await screen.findByText('u2@example.org');
-    await userEvent.type(screen.getByLabelText(/name/i), 'New One');
-    await userEvent.type(screen.getByLabelText(/email/i), 'new@example.org');
-    await userEvent.type(screen.getByLabelText(/password/i), 'Password123!');
     await userEvent.click(screen.getByRole('button', { name: /add user/i }));
+    const sheet = screen.getByRole('dialog', { name: /add user/i });
+    await userEvent.type(within(sheet).getByLabelText(/name/i), 'New One');
+    await userEvent.type(within(sheet).getByLabelText(/email/i), 'new@example.org');
+    await userEvent.type(within(sheet).getByLabelText(/password/i), 'Password123!');
+    await userEvent.click(within(sheet).getByRole('button', { name: /create user/i }));
     expect(api.createUser).toHaveBeenCalledWith({ name: 'New One', email: 'new@example.org', password: 'Password123!', role: 'USER' }, expect.any(String)); // + an idempotency key
     expect(api.listUsers.mock.calls.length).toBeGreaterThan(1);
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
   it('changes a role and deletes a user, but offers neither on the admin\'s own row', async () => {
     api.updateUser.mockResolvedValue(row(2, 'ADMIN'));
@@ -55,6 +57,8 @@ describe('users page', () => {
     await userEvent.selectOptions(within(other).getByRole('combobox'), 'ADMIN');
     expect(api.updateUser).toHaveBeenCalledWith('id2', { role: 'ADMIN' });
     await userEvent.click(within(other).getByRole('button', { name: /delete/i }));
+    expect(api.deleteUser).not.toHaveBeenCalled(); // asks first, in the app's own dialog
+    await userEvent.click(within(screen.getByRole('dialog', { name: /delete user 2/i })).getByRole('button', { name: /^delete$/i }));
     expect(api.deleteUser).toHaveBeenCalledWith('id2');
 
     const own = screen.getByText('u1@example.org').closest('tr') as HTMLElement;
@@ -74,10 +78,20 @@ describe('users page', () => {
     api.createUser.mockRejectedValue(new ApiError(409, 'Already exists'));
     show();
     await screen.findByText('u2@example.org');
+    await userEvent.click(screen.getByRole('button', { name: /add user/i }));
     await userEvent.type(screen.getByLabelText(/name/i), 'Dup');
     await userEvent.type(screen.getByLabelText(/email/i), 'u2@example.org');
     await userEvent.type(screen.getByLabelText(/password/i), 'Password123!');
-    await userEvent.click(screen.getByRole('button', { name: /add user/i }));
+    await userEvent.click(screen.getByRole('button', { name: /create user/i }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Already exists');
+    expect(screen.getByRole('dialog')).toBeInTheDocument(); // stays open with what was typed
+  });
+  it('shows an error with a retry when the list cannot load, and an empty state when there is nobody', async () => {
+    const { ApiError } = await import('@/lib/api-client');
+    api.listUsers.mockRejectedValueOnce(new ApiError(500, 'Server down')).mockResolvedValueOnce({ items: [], nextCursor: null });
+    show();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Server down');
+    await userEvent.click(screen.getByRole('button', { name: /try again/i }));
+    expect(await screen.findByText(/no users yet/i)).toBeInTheDocument();
   });
 });

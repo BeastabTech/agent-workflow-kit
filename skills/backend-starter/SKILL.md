@@ -93,7 +93,7 @@ For each slice, in this order, and stop after each for the user to look:
 | Rules | write `modules/<name>/tests/<name>.service.spec.ts` first, run it red, then `<name>.service.ts` | spec green; it fails if you break the rule |
 | Routes | `dto/<name>.dto.ts`, `<name>.controller.ts`, `<name>.module.ts`, register in `app.module.ts` | `npm run check` green (it fails when a logic file has no spec) |
 | Proof | add to `backend/tests/e2e/app.e2e-spec.ts`: happy path, 400, 401, 403, 404 | `npm run test:e2e` green |
-| Frontend, if the project has one | `npm --prefix frontend run api:types`; one function in `lib/api-client.ts`; test in `frontend/tests/`; page under `app/dashboard/<name>/`; line in `components/layout/sidebar.tsx` | `npm run check` green; you opened the page and used it |
+| Frontend, if the project has one | `npm --prefix frontend run api:types`; one function in `lib/api-client.ts`; test in `frontend/tests/`; page under `app/dashboard/<name>/` built from `components/ui` as `frontend/docs/HOW_WE_BUILD_UI.md` says (all four states, phone first); line in `components/layout/sidebar.tsx` | `npm run check` green (it also checks the UI rules); you opened the page at phone and desktop width, light and dark, and used it |
 
 In Express full the Routes slice is `<name>.schemas.ts` (zod, `.strict()`), `<name>.controller.ts`, `<name>.routes.ts` with `guard()` / `limit()` / `idempotent()` on each route, the service created in `createServices` and the router mounted in `src/app.ts`, and the routes added by hand to `backend/openapi.json` (an e2e test fails when a path there is not a real route).
 
