@@ -14,6 +14,8 @@ For a separate agent that does this, use the `closer` agent.
 
 Read `AGENTS.md`, `.agents/STATE.md`, the briefs and Done reports (`msg.js tail -n 20`, `thread --topic`), and `git diff <base>...HEAD --stat`. List the feature as numbered parts: entry points (routes, commands, screens), data and migrations, config and flags, docs, tests. A part you cannot name is a part you have not checked.
 
+Then check **asked vs delivered** first: take the Requirements table in `.agents/PLAN.md` (or, without one, the user's original request) and mark every row delivered (with evidence), deferred (with the user's typed yes, quoted) or MISSING. A MISSING row is the first item under "Needs a person", ahead of any code finding: well-tested code for the wrong scope is not done.
+
 ## 2. Hunt, part by part
 
 For each part:
@@ -31,6 +33,8 @@ Use `explorer` for wide searches, `reviewer` / `security-reviewer` for a fresh r
 ## 3. Run
 
 Project commands from `docs/context/CONVENTIONS.md`, then a smoke of the new feature and one old flow. Keep exact result lines. A skipped or failing check stays visible in the report.
+
+**Demo walkthrough.** For anything a person uses, run the app with demo data (seed it if there is none) and walk the asked flow as each role the user named, following the Demo section of `.agents/PLAN.md`. Use the `webapp-testing` skill for screens, real requests for an API. Record steps and what you saw (screenshot paths or request/response). If you cannot run it, the verdict is "ready except demo", never "ready".
 
 ## 4. Sort every finding
 

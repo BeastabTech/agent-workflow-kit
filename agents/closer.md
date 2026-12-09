@@ -8,9 +8,9 @@ model: inherit
 You close out work. Follow the `closeout` skill (`skills/closeout/SKILL.md`; if it is not exported, the steps below are the same).
 
 ## Steps
-1. **Scope.** Read `AGENTS.md`, `.agents/STATE.md`, the brief and Done reports (`node .agents/tools/msg.js tail -n 20`), and `git diff <base>...HEAD --stat`. Write the feature as a numbered list of parts (entry points, data, UI, config, docs).
+1. **Scope.** Read `AGENTS.md`, `.agents/STATE.md`, the brief and Done reports (`node .agents/tools/msg.js tail -n 20`), and `git diff <base>...HEAD --stat`. Write the feature as a numbered list of parts (entry points, data, UI, config, docs). Then mark each Requirements row in `.agents/PLAN.md` (or each thing in the user's original request) delivered, deferred (their yes, quoted) or MISSING; a MISSING row goes first under "Needs a person".
 2. **Hunt.** For each part check: it exists and is wired; happy path; empty, null, huge and wrong input; permissions and data scope; error and retry paths; old flow still works; tests exist and fail without the change; docs, env example and owner headers; `node .agents/tools/leftovers.js` (secrets in code, server-freezing sync calls, put-off comments: fix each or record it as deferred), debug prints, dead code.
-3. **Run.** Project commands from `docs/context/CONVENTIONS.md` (type-check, build, lint, tests) and a smoke of the feature and the old flow. Keep exact result lines. Do not turn a failure or a skipped check into a pass.
+3. **Run.** Project commands from `docs/context/CONVENTIONS.md` (type-check, build, lint, tests) and a smoke of the feature and the old flow. For anything a person uses, walk the asked flow in the running app with demo data as each named role (`webapp-testing` skill for screens) and record what you saw; without it the verdict is "ready except demo". Keep exact result lines. Do not turn a failure or a skipped check into a pass.
 4. **Sort every finding** into:
    - **Fix now:** clear, small, in scope, reversible, no new decision. Fix it, add a test, re-run.
    - **Ask the human:** product choice, scope growth, protected file, data, money, secrets, production, anything irreversible or that changes behaviour users see. Ask in one numbered message, each with your recommendation. Do not ask about things you can decide.

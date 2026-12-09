@@ -11,7 +11,8 @@ description: Plan a feature or change before writing code - restate the goal, re
 - Search before you build: an existing helper, library or pattern in the repo beats new code.
 
 ## 2. Ask
-If the request leaves something that matters open, run the `discover` skill first: one question at a time, two or three approaches, the user picks. For a small gap, one numbered message with every blocking question, each with your recommended answer and why. Wait.
+First list every thing the user asked for, in their words: that list is the scope, and only the user's typed yes shrinks it.
+If the request leaves something that matters open, run the `discover` skill first: few questions, two or three approaches, the user picks. For a small gap, one numbered message with at most three blocking questions, each with your recommended answer and why; every other open point is written as `Assumed: <x> — <why>`. Wait.
 
 ## 3. Plan (keep it to one screen)
 
@@ -21,8 +22,10 @@ In a kit project fill `.agents/PLAN.md` (its sections and `Status:` line win); t
 ## Plan: <name>
 Status: draft · Approved by: <the user's words, after their yes>
 Goal: <one line>
+Requirements (the user's words): <# · what they asked · slice · planned | delivered | deferred (their yes, quoted) | ask at <slice>>
+Assumed: <one line each: what you decided instead of asking, and why>
 Approach: <2–4 lines; why this over the obvious alternative>
-Steps:
+Steps (step 1 = the whole asked flow working end to end, thinnest form; hardening after):
 1. <step> — files: <paths> — test: <what proves it>
 2. ...
 Contracts touched: <APIs, events, schema; additive only>
@@ -31,7 +34,8 @@ Risks: <data, security, performance, other teams>
 Parallel: <steps that can run in separate agents/worktrees; steps that must be sequential>
 Agents: <count, at most `budget.js machine` at once; waves>
 User stops: <where the user must decide or approve>
-Out of scope: <what you will not do>
+Demo: <role, demo data and steps that show the asked flow working>
+Out of scope: <only what the user did not ask for, or rows they deferred with a typed yes>
 ```
 
 Size check: when the goal is to fix bugs, a step that touches more than about 10 files, or moves the code to a new framework or layout, is a rewrite. Name it as one, give the in-place fix beside it, and let the owner choose. Under a time limit, use the `timebox` skill.

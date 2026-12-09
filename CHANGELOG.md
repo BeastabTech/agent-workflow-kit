@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Working first: the kit now delivers what was asked, working, before it improves it. Seen in a real run: lots of questions, a plan that quietly left out the part the user said to "discuss later", and 300 green tests on a feature that could not be used in the demo.
+  - **Asked vs delivered.** `.agents/PLAN.md` gets a Requirements table in the user's own words. A row leaves scope only with the user's typed yes, quoted. "Later" means `ask at <slice>`. `discover`, `plan`, `manager`, `closeout`, the `closer` and `qa-tester` agents, and the worker brief all check it. Closeout puts a MISSING row first, ahead of any code finding.
+  - **Slice 1 is the whole flow.** The first slice runs the user's whole asked flow end to end in its thinnest form, never one layer (schema only, backend only). Hardening comes after. Applies in `discover`, `plan`, the project `AGENTS.md`, the compact preset, the working agreement, every starter's `AGENTS.starter.md` and `HOW_WE_BUILD.md`, and `/feature` and `/build`.
+  - **Done needs a demo.** The Definition of Done, the closeout report and `/check-work` add "Asked vs delivered" and "Demo": the flow run in the app with demo data, as each role. Green tests without it is "done except demo".
+  - **At most three questions.** The project rule used to ask for every blocking question in one message, which contradicted `discover` ("one at a time"). Both now say: at most three blocking questions, each with a recommendation; every other open point is written as `Assumed: <x>` for the user to correct.
+  - A lint test keeps these rules in the templates, skills and starters.
+
 ## 0.11.0
 
 - `starter add <piece>` works in full NestJS projects, with four optional auth pieces. The agent offers them and adds one only after the user says yes:

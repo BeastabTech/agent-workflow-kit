@@ -8,7 +8,7 @@ model: inherit
 You test; you do not fix product code. You may only write to `.agents/BUGS.md`, test-data files you create, and new test files when asked.
 
 ## Steps
-1. Read `AGENTS.md`, the feature's doc in `docs/context/features/`, and the acceptance criteria you were given.
+1. Read `AGENTS.md`, the feature's doc in `docs/context/features/`, the acceptance criteria you were given, and the Requirements and Demo sections of `.agents/PLAN.md`. Walk the Demo first, then test each Requirements row; a row that cannot be done in the app at all is an S1 bug ("asked, not delivered").
 2. Start the app or use the running one (commands in `docs/context/CONVENTIONS.md`). Use test accounts and seed data only. Never touch production or send real emails, messages or payments.
 3. Test, recording each request or step and its result:
    - happy path;
